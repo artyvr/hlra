@@ -60,7 +60,7 @@ HLRA_GUACD_PORT=4822</pre>
 {% endblock %}
 {% block scripts %}
 {% if guacd_configured %}
-<script src="https://cdn.jsdelivr.net/npm/guacamole-common-js@1.5.0/dist/guacamole-common.min.js"></script>
+<script src="/static/js/guacamole-common.min.js"></script>
 <script>
   (function () {
     const statusEl = document.getElementById('session-status');
@@ -96,6 +96,12 @@ HLRA_GUACD_PORT=4822</pre>
         dpi: String(Math.round((window.devicePixelRatio || 1) * 96)),
       });
       return proto + '//' + location.host + path + '?' + params.toString();
+    }
+
+    if (!window.Guacamole) {
+      setStatus('error', 'Клиент Guacamole не загружен');
+      showError('Не удалось загрузить Guacamole-клиент (/static/js/guacamole-common.min.js). Пересоберите образ и проверьте консоль браузера.');
+      return;
     }
 
     const tunnel = new Guacamole.WebSocketTunnel(wsUrl('/ws/guac/{{ conn.id }}'));

@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 
 from fastapi import WebSocket
 
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def _encode_instruction(opcode: str, *args: str) -> str:
@@ -50,11 +53,23 @@ class GuacamoleBridge:
             await websocket.close()
             return
 
+        logger.info(
+            "Guacamole connect: protocol=%s target=%s:%s user=%s size=%sx%s dpi=%s",
+            self.protocol,
+            self.host,
+            self.port,
+            self.username,
+            self.width,
+            self.height,
+            self.dpi,
+        )
+
         try:
             reader, writer = await asyncio.wait_for(
                 asyncio.open_connection(settings.guacd_host, settings.guacd_port), timeout=10
             )
         except Exception as exc:
+            logger.exception("guacd connection failed")
             await websocket.send_text(
                 _encode_instruction("error", f"guacd connection failed: {exc}", "0")
             )
@@ -64,6 +79,7 @@ class GuacamoleBridge:
         try:
             await self._handshake(reader, writer)
         except Exception as exc:
+            logger.exception("Guacamole handshake failed")
             with contextlib.suppress(Exception):
                 await websocket.send_text(
                     _encode_instruction("error", f"Guacamole handshake failed: {exc}", "0")
@@ -115,7 +131,15 @@ class GuacamoleBridge:
             task.cancel()
         for task in done:
             with contextlib.suppress(Exception):
-                task.result()
+                err = task.exception()
+                if err:
+                    logger.warning("Guacamole bridge task ended with error: %s", err)
+        logger.info(
+            "Guacamole session closed: protocol=%s target=%s:%s",
+            self.protocol,
+            self.host,
+            self.port,
+        )
         with contextlib.suppress(Exception):
             writer.close()
             await writer.wait_closed()

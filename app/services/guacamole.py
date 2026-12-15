@@ -55,7 +55,9 @@ class GuacamoleBridge:
                 asyncio.open_connection(settings.guacd_host, settings.guacd_port), timeout=10
             )
         except Exception as exc:
-            await websocket.send_text(_encode_instruction("error", f"guacd connection failed: {exc}", "0"))
+            await websocket.send_text(
+                _encode_instruction("error", f"guacd connection failed: {exc}", "0")
+            )
             await websocket.close()
             return
 
@@ -63,7 +65,9 @@ class GuacamoleBridge:
             await self._handshake(reader, writer)
         except Exception as exc:
             with contextlib.suppress(Exception):
-                await websocket.send_text(_encode_instruction("error", f"Guacamole handshake failed: {exc}", "0"))
+                await websocket.send_text(
+                    _encode_instruction("error", f"Guacamole handshake failed: {exc}", "0")
+                )
                 await websocket.close()
             writer.close()
             with contextlib.suppress(Exception):

@@ -10,7 +10,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # Use an isolated DB for tests before importing the app.
-os.environ.setdefault("HLRA_DATABASE_URL", f"sqlite+aiosqlite:///{ROOT / 'data' / 'test_hlra.db'}")
+TEST_DB = ROOT / "data" / "test_hlra.db"
+if TEST_DB.exists():
+    TEST_DB.unlink()
+os.environ.setdefault("HLRA_DATABASE_URL", f"sqlite+aiosqlite:///{TEST_DB}")
 os.environ.setdefault("HLRA_SECRET_KEY", "test-secret-key")
 os.environ.setdefault("HLRA_ADMIN_USERNAME", "admin")
 os.environ.setdefault("HLRA_ADMIN_PASSWORD", "admin")
@@ -35,16 +38,20 @@ def test_login_page_renders():
 
 
 def test_login_and_create_connection():
-    # Clean test DB
-    db_path = ROOT / "data" / "test_hlra.db"
-    if db_path.exists():
-        db_path.unlink()
-
     with TestClient(app) as client:
         # login with bootstrapped admin
-        r = client.post("/login", data={"username": "admin", "password": "admin"}, follow_redirects=False)
+        r = client.post(
+            "/login",
+            data={"username": "admin", "password": "admin"},
+            follow_redirects=False,
+        )
         assert r.status_code == 303
         assert "hlra_session" in client.cookies
+
+        # ensure clean state
+        existing = client.get("/api/connections").json().get("items", [])
+        for item in existing:
+            client.post(f"/api/connections/{item['id']}/delete")
 
         # create connection
         r = client.post(

@@ -102,8 +102,8 @@ async def index(request: Request):
 
 @app.get("/connect/{conn_id}")
 async def connect_page(conn_id: int, request: Request):
-    from app.security import read_session_token
     from app.models import Connection
+    from app.security import read_session_token
 
     token = request.cookies.get(settings.session_cookie_name)
     data = read_session_token(token) if token else None
@@ -111,7 +111,9 @@ async def connect_page(conn_id: int, request: Request):
         return RedirectResponse(url="/login", status_code=303)
 
     async with SessionLocal() as db:
-        user = (await db.execute(select(User).where(User.id == int(data["uid"])))).scalar_one_or_none()
+        user = (
+            await db.execute(select(User).where(User.id == int(data["uid"])))
+        ).scalar_one_or_none()
         if not user or not user.is_active:
             return RedirectResponse(url="/login", status_code=303)
         conn = (

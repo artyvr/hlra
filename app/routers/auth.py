@@ -67,7 +67,12 @@ async def setup_admin(
     if len(username) < 3 or len(password) < 4:
         return RedirectResponse(url="/login?error=setup", status_code=status.HTTP_303_SEE_OTHER)
 
-    user = User(username=username, password_hash=hash_password(password), is_admin=True, is_active=True)
+    user = User(
+        username=username,
+        password_hash=hash_password(password),
+        is_admin=True,
+        is_active=True,
+    )
     db.add(user)
     await db.commit()
     await db.refresh(user)

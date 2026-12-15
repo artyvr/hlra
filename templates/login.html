@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Вход — HLRA{% endblock %}
+{% block body %}
+<main class="auth-layout">
+  <section class="auth-card">
+    <div class="auth-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 20h8M9 16v4m6-4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </div>
+      <div>
+        <p class="eyebrow">Home Local Remote Access</p>
+        <h1 class="auth-title">HLRA</h1>
+      </div>
+    </div>
+
+    <p class="auth-subtitle">
+      {% if setup_mode %}
+        Первый запуск. Создайте администратора, чтобы начать работу.
+      {% else %}
+        Единая точка доступа к вашим SSH, RDP и VNC подключениям.
+      {% endif %}
+    </p>
+
+    {% if error == '1' %}
+      <div class="alert alert-error">Неверное имя пользователя или пароль.</div>
+    {% elif error == 'setup' %}
+      <div class="alert alert-error">Имя должно быть от 3 символов, пароль — от 4.</div>
+    {% endif %}
+
+    <form method="post" action="{{ '/setup' if setup_mode else '/login' }}" class="form-stack">
+      <label class="field">
+        <span class="field-label">Имя пользователя</span>
+        <input class="input" type="text" name="username" autocomplete="username" required minlength="3" placeholder="admin" />
+      </label>
+      <label class="field">
+        <span class="field-label">Пароль</span>
+        <input class="input" type="password" name="password" autocomplete="{{ 'new-password' if setup_mode else 'current-password' }}" required minlength="4" placeholder="••••••••" />
+      </label>
+      <button class="btn btn-primary btn-full" type="submit">
+        {% if setup_mode %}Создать администратора{% else %}Войти{% endif %}
+      </button>
+    </form>
+
+    <p class="auth-footnote">
+      {% if setup_mode %}
+        Данные сохраняются локально в SQLite. Пароли подключений шифруются.
+      {% else %}
+        Доступ только для авторизованных пользователей.
+      {% endif %}
+    </p>
+  </section>
+
+  <div class="auth-aside" aria-hidden="true">
+    <div class="aside-inner">
+      <p class="aside-label">Поддерживаемые протоколы</p>
+      <div class="proto-list">
+        <div class="proto-pill"><span class="dot dot-ssh"></span>SSH</div>
+        <div class="proto-pill"><span class="dot dot-rdp"></span>RDP</div>
+        <div class="proto-pill"><span class="dot dot-vnc"></span>VNC</div>
+      </div>
+      <h2 class="aside-title">Удалённый доступ.<br><span class="muted">Под вашим контролем.</span></h2>
+      <p class="aside-text">Веб-интерфейс для управления подключениями и быстрого входа на удалённые машины. Без лишних зависимостей на клиенте.</p>
+    </div>
+  </div>
+</main>
+{% endblock %}

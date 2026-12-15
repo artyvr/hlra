@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}VNC {{ conn.name }} — HLRA{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/build/styles/base.css" />
+  <style>
+    /* noVNC base.css expects some layout; keep our overrides minimal */
+    #vnc-container { width: 100%; height: 100%; overflow: hidden; background: #0b0f14; border-radius: 12px; }
+    #vnc-canvas-area { width: 100%; height: 100%; }
+  </style>
+{% endblock %}
+{% block body %}
+<header class="topbar topbar-session">
+  <div class="topbar-left">
+    <a class="icon-btn" href="/" title="Назад к подключениям">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 19l-7-7 7-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <div class="session-badge session-badge-vnc"><span class="proto-dot"></span>VNC</div>
+    <div>
+      <div class="topbar-title">{{ conn.name }}</div>
+      <div class="topbar-sub">{{ conn.host }}:{{ conn.port }}</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="session-status" id="session-status"><span class="status-dot status-connecting"></span><span id="session-status-text">Подключение...</span></div>
+    <button class="btn btn-ghost btn-sm" type="button" id="btn-ctrlaltdel" title="Отправить Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="btn-fullscreen" title="Полноэкранный режим">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M8 21H4a1 1 0 0 1-1-1v-4m13 5h4a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <span class="btn-label">Полный экран</span>
+    </button>
+  </div>
+</header>
+
+<main class="session-page">
+  <div class="remote-wrap" id="remote-wrap">
+    <div id="vnc-container">
+      <div id="vnc-canvas-area"></div>
+    </div>
+  </div>
+  <div class="session-hint">
+    <span><kbd>F11</kbd> — полноэкранный режим</span>
+    <span>Клавиатура и мышь захватываются при клике по удалённому экрану.</span>
+    <span>Для выхода из полноэкранного режима нажмите <kbd>Esc</kbd> или <kbd>F11</kbd>.</span>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script type="module">
+  import RFB from 'https://cdn.jsdelivr.net/npm/@novnc/novnc@1.5.0/core/rfb.js';
+
+  const statusEl = document.getElementById('session-status');
+  const statusText = document.getElementById('session-status-text');
+  const wrap = document.getElementById('remote-wrap');
+
+  function setStatus(state, text) {
+    statusEl.querySelector('.status-dot').className = 'status-dot status-' + state;
+    statusText.textContent = text;
+  }
+
+  function wsUrl(path) {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return proto + '//' + location.host + path;
+  }
+
+  const url = wsUrl('/ws/vnc/{{ conn.id }}');
+  let rfb;
+
+  async function start() {
+    let password = '';
+    try {
+      const r = await fetch('/api/connections/{{ conn.id }}/secret', { credentials: 'same-origin' });
+      if (r.ok) {
+        const data = await r.json();
+        password = data.password || '';
+      }
+    } catch (e) {
+      // continue without password
+    }
+
+    rfb = new RFB(document.getElementById('vnc-canvas-area'), url, {
+      credentials: { password: password },
+    });
+    rfb.scaleViewport = true;
+    rfb.resizeSession = true;
+    rfb.background = '#0b0f14';
+    rfb.addEventListener('connect', () => setStatus('ok', 'Подключено'));
+    rfb.addEventListener('disconnect', (e) => {
+      setStatus('error', e.detail.clean ? 'Отключено' : 'Соединение потеряно');
+    });
+    rfb.addEventListener('securityfailure', (e) => {
+      setStatus('error', 'Ошибка безопасности: ' + (e.detail?.reason || 'unknown'));
+    });
+    rfb.addEventListener('credentialsrequired', () => {
+      // If server asks again, provide the stored password.
+      if (password) rfb.sendCredentials({ password: password });
+    });
+  }
+
+  start();
+  rfb.scaleViewport = true;
+  rfb.resizeSession = true;
+  rfb.background = '#0b0f14';
+  rfb.addEventListener('connect', () => setStatus('ok', 'Подключено'));
+  rfb.addEventListener('disconnect', (e) => {
+    setStatus('error', e.detail.clean ? 'Отключено' : 'Соединение потеряно');
+  });
+  rfb.addEventListener('securityfailure', (e) => {
+    setStatus('error', 'Ошибка безопасности: ' + (e.detail?.reason || 'unknown'));
+  });
+
+  document.getElementById('btn-ctrlaltdel').addEventListener('click', () => { if (rfb) rfb.sendCtrlAltDel(); });
+
+  const fsBtn = document.getElementById('btn-fullscreen');
+  async function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      await wrap.requestFullscreen().catch(() => {});
+    } else {
+      await document.exitFullscreen().catch(() => {});
+    }
+  }
+  fsBtn.addEventListener('click', toggleFullscreen);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    fsBtn.querySelector('.btn-label').textContent = document.fullscreenElement ? 'Выйти из полноэкранного' : 'Полный экран';
+  });
+</script>
+{% endblock %}

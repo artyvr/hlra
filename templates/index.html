@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Подключения — HLRA{% endblock %}
+{% block body %}
+<header class="topbar">
+  <div class="topbar-left">
+    <div class="brand-mark brand-mark-sm" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 20h8M9 16v4m6-4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </div>
+    <div>
+      <div class="topbar-title">HLRA</div>
+      <div class="topbar-sub">Home Local Remote Access</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="user-chip">
+      <span class="user-avatar">{{ user.username[:1] | upper }}</span>
+      <span class="user-name">{{ user.username }}</span>
+    </div>
+    <form method="post" action="/logout">
+      <button class="btn btn-ghost" type="submit">Выйти</button>
+    </form>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Рабочее пространство</p>
+      <h1 class="page-title">Подключения</h1>
+      <p class="page-subtitle">Управляйте удалёнными машинами и открывайте сессии в один клик.</p>
+    </div>
+    <button class="btn btn-primary" id="btn-new-conn" type="button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      Новое подключение
+    </button>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Всего</div>
+      <div class="stat-value" id="stat-total">{{ connections|length }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">SSH</div>
+      <div class="stat-value">{{ connections|selectattr('protocol','equalto','ssh')|list|length }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">RDP</div>
+      <div class="stat-value">{{ connections|selectattr('protocol','equalto','rdp')|list|length }}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">VNC</div>
+      <div class="stat-value">{{ connections|selectattr('protocol','equalto','vnc')|list|length }}</div>
+    </div>
+  </div>
+
+  {% if not connections %}
+  <div class="empty-state" id="empty-state">
+    <div class="empty-icon">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v6a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 13.5v-6Z" stroke="currentColor" stroke-width="1.5"/><path d="M8 19h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </div>
+    <h2>Пока нет подключений</h2>
+    <p>Добавьте первое подключение к серверу по SSH, RDP или VNC.</p>
+    <button class="btn btn-primary" type="button" onclick="openConnModal()">Добавить подключение</button>
+  </div>
+  {% else %}
+  <div class="conn-grid" id="conn-grid">
+    {% for c in connections %}
+    <article class="conn-card" data-id="{{ c.id }}">
+      <div class="conn-card-top">
+        <div class="conn-proto proto-{{ c.protocol }}">
+          <span class="proto-dot"></span>
+          {{ c.protocol|upper }}
+        </div>
+        <div class="conn-actions">
+          <button class="icon-btn" type="button" title="Редактировать" onclick='openEditModal({{ c.id }}, {{ c.name|tojson }}, {{ c.protocol|tojson }}, {{ c.host|tojson }}, {{ c.port }}, {{ c.username|tojson }}, {{ c.notes|tojson }}, {{ (c.password_enc|length > 0)|tojson }})'>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 20h4l10.2-10.2a1 1 0 0 0 0-1.4l-2.6-2.6a1 1 0 0 0-1.4 0L4 16v4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </button>
+          <form method="post" action="/api/connections/{{ c.id }}/delete" class="inline-form" onsubmit="return confirm('Удалить подключение «{{ c.name }}»?')">
+            <button class="icon-btn icon-btn-danger" type="submit" title="Удалить">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 7h12l-1 13H7L6 7Zm3-3h6l1 3H8l1-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            </button>
+          </form>
+        </div>
+      </div>
+      <h3 class="conn-name">{{ c.name }}</h3>
+      <p class="conn-target">{{ c.username }}{% if c.username %}@{% endif %}{{ c.host }}<span class="conn-port">:{{ c.port }}</span></p>
+      {% if c.notes %}<p class="conn-notes">{{ c.notes }}</p>{% endif %}
+      <div class="conn-card-bottom">
+        <span class="conn-meta">{{ c.updated_at.strftime('%d.%m.%Y %H:%M') if c.updated_at else '' }}</span>
+        <a class="btn btn-primary btn-sm" href="/connect/{{ c.id }}">
+          Подключиться
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</main>
+
+<!-- Modal: create/edit connection -->
+<div class="modal" id="conn-modal" aria-hidden="true">
+  <div class="modal-backdrop" onclick="closeConnModal()"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="conn-modal-title">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow" id="conn-modal-eyebrow">Новое подключение</p>
+        <h2 class="modal-title" id="conn-modal-title">Добавить подключение</h2>
+      </div>
+      <button class="icon-btn" type="button" onclick="closeConnModal()" aria-label="Закрыть">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <form method="post" action="/api/connections" id="conn-form" class="form-stack">
+      <label class="field">
+        <span class="field-label">Название</span>
+        <input class="input" name="name" id="f-name" required maxlength="120" placeholder="Например, Домашний сервер" />
+      </label>
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">Протокол</span>
+          <select class="input" name="protocol" id="f-protocol" required onchange="syncDefaultPort()">
+            <option value="ssh">SSH</option>
+            <option value="rdp">RDP</option>
+            <option value="vnc">VNC</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Порт</span>
+          <input class="input" name="port" id="f-port" type="number" min="1" max="65535" placeholder="22" />
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">Хост / IP</span>
+        <input class="input" name="host" id="f-host" required maxlength="255" placeholder="192.168.1.10" />
+      </label>
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">Имя пользователя</span>
+          <input class="input" name="username" id="f-username" maxlength="128" placeholder="user" autocomplete="off" />
+        </label>
+        <label class="field">
+          <span class="field-label">Пароль <span class="muted" id="f-password-hint"></span></span>
+          <input class="input" name="password" id="f-password" type="password" maxlength="512" placeholder="••••••••" autocomplete="new-password" />
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">Заметки</span>
+        <textarea class="input input-textarea" name="notes" id="f-notes" rows="2" maxlength="4000" placeholder="Необязательно"></textarea>
+      </label>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" onclick="closeConnModal()">Отмена</button>
+        <button class="btn btn-primary" type="submit" id="conn-submit">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+  window.HLRA_DEFAULT_PORTS = { ssh: 22, rdp: 3389, vnc: 5900 };
+</script>
+{% endblock %}

@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}RDP {{ conn.name }} — HLRA{% endblock %}
+{% block head %}
+  <style>
+    #display { width: 100%; height: 100%; overflow: hidden; background: #0b0f14; border-radius: 12px; cursor: default; }
+    #display > * { margin: 0 auto; }
+    .rdp-notice { padding: 24px; max-width: 720px; margin: 40px auto; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; }
+    .rdp-notice h2 { margin: 0 0 8px; font-size: 20px; }
+    .rdp-notice p { color: #b7c3d1; line-height: 1.6; margin: 0 0 10px; }
+    .rdp-notice code { background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 6px; }
+    .rdp-notice pre { background: #0b0f14; padding: 14px; border-radius: 10px; overflow: auto; border: 1px solid rgba(255,255,255,0.08); }
+  </style>
+{% endblock %}
+{% block body %}
+<header class="topbar topbar-session">
+  <div class="topbar-left">
+    <a class="icon-btn" href="/" title="Назад к подключениям">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 19l-7-7 7-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <div class="session-badge session-badge-rdp"><span class="proto-dot"></span>RDP</div>
+    <div>
+      <div class="topbar-title">{{ conn.name }}</div>
+      <div class="topbar-sub">{{ conn.username }}{% if conn.username %}@{% endif %}{{ conn.host }}:{{ conn.port }}</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="session-status" id="session-status"><span class="status-dot status-connecting"></span><span id="session-status-text">Подключение...</span></div>
+    <button class="btn btn-ghost btn-sm" type="button" id="btn-ctrlaltdel" title="Отправить Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="btn-fullscreen" title="Полноэкранный режим">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M8 21H4a1 1 0 0 1-1-1v-4m13 5h4a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <span class="btn-label">Полный экран</span>
+    </button>
+  </div>
+</header>
+
+<main class="session-page">
+  <div class="remote-wrap" id="remote-wrap">
+    {% if not guacd_configured %}
+    <div class="rdp-notice">
+      <h2>RDP требует guacd</h2>
+      <p>Для RDP-сессий HLRA использует <code>guacd</code> (Apache Guacamole) как backend протокола. Самый простой способ — запустить проект через <code>docker compose</code>, где <code>guacd</code> уже включён.</p>
+      <p>Если вы запускаете приложение локально, поднимите guacd и укажите переменные окружения:</p>
+      <pre>HLRA_GUACD_HOST=127.0.0.1
+HLRA_GUACD_PORT=4822</pre>
+      <p>VNC можно использовать и без guacd (встроенный websocket-прокси).</p>
+      <p><a class="btn btn-primary btn-sm" href="/">Вернуться к подключениям</a></p>
+    </div>
+    {% else %}
+    <div id="display"></div>
+    {% endif %}
+  </div>
+  <div class="session-hint">
+    <span><kbd>F11</kbd> — полноэкранный режим</span>
+    <span>Клавиатура и мышь передаются в удалённую сессию при фокусе на экране.</span>
+    <span>Кнопка <strong>Ctrl+Alt+Del</strong> отправляет сочетание на удалённую машину.</span>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+{% if guacd_configured %}
+<script src="https://cdn.jsdelivr.net/npm/guacamole-common-js@1.5.0/dist/guacamole-common.min.js"></script>
+<script>
+  (function () {
+    const statusEl = document.getElementById('session-status');
+    const statusText = document.getElementById('session-status-text');
+    const displayEl = document.getElementById('display');
+    const wrap = document.getElementById('remote-wrap');
+
+    function setStatus(state, text) {
+      statusEl.querySelector('.status-dot').className = 'status-dot status-' + state;
+      statusText.textContent = text;
+    }
+
+    function wsUrl(path) {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const params = new URLSearchParams({
+        width: String(Math.max(800, window.innerWidth - 80)),
+        height: String(Math.max(600, window.innerHeight - 160)),
+        dpi: String(window.devicePixelRatio * 96 || 96),
+      });
+      return proto + '//' + location.host + path + '?' + params.toString();
+    }
+
+    const tunnel = new Guacamole.WebSocketTunnel(wsUrl('/ws/guac/{{ conn.id }}'));
+    const client = new Guacamole.Client(tunnel);
+    displayEl.appendChild(client.getDisplay().getElement());
+
+    tunnel.onerror = function (status) {
+      const msg = (status && status.message) ? status.message : 'Ошибка туннеля';
+      setStatus('error', msg);
+    };
+
+    client.onerror = function (status) {
+      const msg = (status && status.message) ? status.message : 'Ошибка RDP';
+      setStatus('error', msg);
+    };
+
+    client.onstatechange = function (state) {
+      const states = {
+        0: ['connecting', 'Отключено'],
+        1: ['connecting', 'Ожидание...'],
+        2: ['connecting', 'Подключение...'],
+        3: ['ok', 'Подключено'],
+        4: ['connecting', 'Отключение...'],
+        5: ['error', 'Отключено'],
+      };
+      const s = states[state] || ['connecting', 'Состояние: ' + state];
+      setStatus(s[0], s[1]);
+    };
+
+    // Mouse
+    const mouse = new Guacamole.Mouse(client.getDisplay().getElement());
+    mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = function (state) {
+      client.sendMouseState(state);
+    };
+
+    // Keyboard
+    const keyboard = new Guacamole.Keyboard(document);
+    keyboard.onkeydown = function (keysym) { client.sendKeyEvent(1, keysym); };
+    keyboard.onkeyup = function (keysym) { client.sendKeyEvent(0, keysym); };
+
+    // Keep keyboard capture scoped: listen only when page is active.
+    // Guacamole.Keyboard listens on document; that's intended for session page.
+    window.addEventListener('blur', function () { /* release is handled by browser */ });
+
+    client.connect();
+
+    // Handle resize
+    let resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        const w = wrap.clientWidth - 2;
+        const h = wrap.clientHeight - 2;
+        if (w > 100 && h > 100) client.sendSize(w, h);
+      }, 250);
+    });
+
+    // Ctrl+Alt+Del
+    document.getElementById('btn-ctrlaltdel').addEventListener('click', function () {
+      // Ctrl=65507, Alt=65513, Del=65535
+      client.sendKeyEvent(1, 65507);
+      client.sendKeyEvent(1, 65513);
+      client.sendKeyEvent(1, 65535);
+      client.sendKeyEvent(0, 65535);
+      client.sendKeyEvent(0, 65513);
+      client.sendKeyEvent(0, 65507);
+    });
+
+    // Fullscreen
+    const fsBtn = document.getElementById('btn-fullscreen');
+    async function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        await wrap.requestFullscreen().catch(() => {});
+      } else {
+        await document.exitFullscreen().catch(() => {});
+      }
+    }
+    fsBtn.addEventListener('click', toggleFullscreen);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'F11') { e.preventDefault(); toggleFullscreen(); }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      fsBtn.querySelector('.btn-label').textContent = document.fullscreenElement ? 'Выйти из полноэкранного' : 'Полный экран';
+      setTimeout(() => {
+        const w = wrap.clientWidth - 2;
+        const h = wrap.clientHeight - 2;
+        if (w > 100 && h > 100) client.sendSize(w, h);
+      }, 150);
+    });
+
+    window.addEventListener('beforeunload', function () { try { client.disconnect(); } catch (e) {} });
+  })();
+</script>
+{% endif %}
+{% endblock %}

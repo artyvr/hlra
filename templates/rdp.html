@@ -9,6 +9,7 @@
     .rdp-notice p { color: #b7c3d1; line-height: 1.6; margin: 0 0 10px; }
     .rdp-notice code { background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 6px; }
     .rdp-notice pre { background: #0b0f14; padding: 14px; border-radius: 10px; overflow: auto; border: 1px solid rgba(255,255,255,0.08); }
+    .rdp-error { position: absolute; left: 16px; right: 16px; bottom: 16px; padding: 12px 14px; border-radius: 10px; background: rgba(255,107,107,0.12); border: 1px solid rgba(255,107,107,0.35); color: #ffd7d7; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
   </style>
 {% endblock %}
 {% block body %}
@@ -47,6 +48,7 @@ HLRA_GUACD_PORT=4822</pre>
     </div>
     {% else %}
     <div id="display"></div>
+    <div id="rdp-error" class="rdp-error" style="display:none;"></div>
     {% endif %}
   </div>
   <div class="session-hint">
@@ -71,12 +73,27 @@ HLRA_GUACD_PORT=4822</pre>
       statusText.textContent = text;
     }
 
+    function showError(message) {
+      const box = document.getElementById('rdp-error');
+      if (!box) return;
+      box.style.display = 'block';
+      box.textContent = message;
+    }
+
+    function hideError() {
+      const box = document.getElementById('rdp-error');
+      if (!box) return;
+      box.style.display = 'none';
+      box.textContent = '';
+    }
+
     function wsUrl(path) {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const rect = wrap.getBoundingClientRect();
       const params = new URLSearchParams({
-        width: String(Math.max(800, window.innerWidth - 80)),
-        height: String(Math.max(600, window.innerHeight - 160)),
-        dpi: String(window.devicePixelRatio * 96 || 96),
+        width: String(Math.max(800, Math.floor(rect.width || (window.innerWidth - 80)))),
+        height: String(Math.max(600, Math.floor(rect.height || (window.innerHeight - 160)))),
+        dpi: String(Math.round((window.devicePixelRatio || 1) * 96)),
       });
       return proto + '//' + location.host + path + '?' + params.toString();
     }
@@ -88,16 +105,30 @@ HLRA_GUACD_PORT=4822</pre>
     tunnel.onerror = function (status) {
       const msg = (status && status.message) ? status.message : 'Ошибка туннеля';
       setStatus('error', msg);
+      showError(msg);
+    };
+
+    tunnel.onstatechange = function (state) {
+      // 0=CONNECTING, 1=OPEN, 2=CLOSED, 3=UNSTABLE
+      if (state === 2) {
+        const st = client.getState();
+        if (st !== 3 && st !== 5) {
+          setStatus('error', 'Соединение закрыто');
+          showError('WebSocket-соединение с HLRA закрыто. Проверьте, что контейнер hlra запущен и доступен.');
+        }
+      }
     };
 
     client.onerror = function (status) {
       const msg = (status && status.message) ? status.message : 'Ошибка RDP';
+      const code = (status && status.code) ? ' (код ' + status.code + ')' : '';
       setStatus('error', msg);
+      showError(msg + code);
     };
 
     client.onstatechange = function (state) {
       const states = {
-        0: ['connecting', 'Отключено'],
+        0: ['connecting', 'Инициализация...'],
         1: ['connecting', 'Ожидание...'],
         2: ['connecting', 'Подключение...'],
         3: ['ok', 'Подключено'],
@@ -106,17 +137,22 @@ HLRA_GUACD_PORT=4822</pre>
       };
       const s = states[state] || ['connecting', 'Состояние: ' + state];
       setStatus(s[0], s[1]);
+      if (state === 3) hideError();
+      if (state === 5 && !document.getElementById('rdp-error').textContent) {
+        showError('RDP-сессия завершена. Проверьте адрес/порт, логин, пароль и доступность RDP на целевой машине.');
+      }
     };
 
     // Mouse
     const mouse = new Guacamole.Mouse(client.getDisplay().getElement());
     mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = function (state) {
+      client.getDisplay().showCursor(false);
       client.sendMouseState(state);
     };
 
     // Keyboard
     const keyboard = new Guacamole.Keyboard(document);
-    keyboard.onkeydown = function (keysym) { client.sendKeyEvent(1, keysym); };
+    keyboard.onkeydown = function (keysym) { client.sendKeyEvent(1, keysym); return false; };
     keyboard.onkeyup = function (keysym) { client.sendKeyEvent(0, keysym); };
 
     // Keep keyboard capture scoped: listen only when page is active.

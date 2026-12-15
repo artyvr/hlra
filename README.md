@@ -25,21 +25,54 @@ HLRA — веб-менеджер удалённых подключений по 
 - Страница SSH-терминала.
 - Страница RDP/VNC сессии с полноэкранным режимом.
 
-## Быстрый старт (Docker Hub)
+## Запуск через Docker Compose с образом из Docker Hub
 
-Требования: Docker и Docker Compose.
+Требования: Docker и Docker Compose. Файл `docker-compose.yml` самодостаточен: `.env` для него не нужен, все переменные заданы прямо в файле.
+
+### 1. Подготовьте compose-файл
 
 ```bash
 git clone <your-repo-url> hlra
 cd hlra
-cp .env.example .env
-# отредактируйте .env: задайте HLRA_SECRET_KEY и пароль администратора
-# укажите образ Docker Hub (замените <username> или задайте HLRA_IMAGE в .env)
-export HLRA_IMAGE=<username>/hlra:latest
-docker compose up -d
+# откройте docker-compose.yml и отредактируйте три значения:
+#   image: your-dockerhub-username/hlra:latest  -> ваш логин Docker Hub
+#   HLRA_SECRET_KEY: change-me-to-a-long-random-secret -> длинная случайная строка
+#   HLRA_ADMIN_PASSWORD: admin -> свой пароль администратора
 ```
 
-Или запуск без клонирования репозитория (только с `docker run`, без встроенного `guacd` для RDP):
+Если образ приватный, перед запуском выполните `docker login`.
+
+### 2. Запустите
+
+```bash
+docker compose -f docker-compose.yml up -d
+```
+
+Compose скачает образ HLRA и `guacamole/guacd:1.5.5` (нужен для RDP) и поднимет оба сервиса.
+
+### 3. Проверьте работу
+
+```bash
+docker compose ps
+docker compose logs -f hlra
+curl http://localhost:8000/healthz
+```
+
+После запуска откройте [http://localhost:8000](http://localhost:8000) и войдите под заданными логином/паролем администратора.
+
+### 4. Обновление и остановка
+
+```bash
+docker compose pull                 # скачать свежий образ
+docker compose up -d                # пересоздать контейнеры с новым образом
+docker compose down                 # остановить, сохранив данные в volume hlra_data
+```
+
+Данные SQLite хранятся в volume `hlra_data`, поэтому `docker compose down` без флага `-v` не удаляет базу.
+
+### Альтернатива: `docker run` без `guacd`
+
+Запуск без клонирования репозитория (только веб-приложение, без встроенного `guacd` для RDP):
 
 ```bash
 docker run -d --name hlra \
@@ -51,7 +84,7 @@ docker run -d --name hlra \
   <username>/hlra:latest
 ```
 
-После запуска откройте: [http://localhost:8000](http://localhost:8000)
+Откройте [http://localhost:8000](http://localhost:8000); RDP в этом варианте работать не будет без отдельного `guacd`.
 
 ## Быстрый старт (Docker Compose, сборка из исходников)
 
@@ -60,8 +93,7 @@ git clone <your-repo-url> hlra
 cd hlra
 cp .env.example .env
 # отредактируйте .env: задайте HLRA_SECRET_KEY и пароль администратора
-# в docker-compose.yml раскомментируйте блок build: у сервиса hlra
-docker compose up -d --build
+docker compose -f docker-compose.local.yml up -d --build
 ```
 
 По умолчанию (если не заданы переменные) будет создан администратор:
@@ -99,10 +131,11 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 ## Переменные окружения
 
+Значения ниже задаются в `.env` для `docker-compose.local.yml`. В `docker-compose.yml` (Docker Hub) все значения прописаны прямо в файле.
+
 | Переменная | По умолчанию | Описание |
 |---|---|---|
 | `HLRA_SECRET_KEY` | `change-me...` | Секрет для подписи сессий и шифрования паролей подключений. **Обязательно смените в продакшене.** |
-| `HLRA_IMAGE` | `your-dockerhub-username/hlra:latest` | Образ HLRA для `docker-compose.yml` (удобно при использовании Docker Hub). |
 | `HLRA_DATABASE_URL` | `sqlite+aiosqlite:///./data/hlra.db` | URL базы данных SQLite. |
 | `HLRA_HOST` | `0.0.0.0` | Адрес бинда. |
 | `HLRA_PORT` | `8000` | Порт приложения. |

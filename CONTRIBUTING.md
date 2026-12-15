@@ -25,6 +25,17 @@ ruff check .
 pytest
 ```
 
+## Публикация Docker-образа
+
+Workflow `.github/workflows/docker-publish.yml` публикует образ на Docker Hub по тегу `v*`.
+Перед запуском задайте в настройках репозитория (**Settings → Secrets and variables → Actions**) два секрета:
+
+- `DOCKERHUB_USERNAME` — имя пользователя Docker Hub (используется и как имя образа: `<username>/hlra`);
+- `DOCKERHUB_TOKEN` — access token Docker Hub с правом записи.
+
+Форки не наследуют секреты, поэтому для публикации из форка нужно добавить их в своём репозитории.
+Без секретов workflow сразу завершится с понятной ошибкой.
+
 ## Рекомендации
 
 - Не коммитьте `.env`, базы данных, секреты и содержимое `data/`.

@@ -42,6 +42,43 @@ cd hlra
 
 Если образ приватный, перед запуском выполните `docker login`.
 
+```yml
+services:
+  hlra:
+    image: artyvr/hlra:latest
+    container_name: hlra
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      HLRA_SECRET_KEY: change-me-to-a-long-random-secret
+      HLRA_DATABASE_URL: sqlite+aiosqlite:////app/data/hlra.db
+      HLRA_ADMIN_USERNAME: admin
+      HLRA_ADMIN_PASSWORD: admin
+      HLRA_GUACD_HOST: guacd
+      HLRA_GUACD_PORT: "4822"
+      HLRA_SECURE_COOKIES: "false"
+    volumes:
+      - hlra_data:/app/data
+    depends_on:
+      - guacd
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  guacd:
+    image: guacamole/guacd:1.5.5
+    container_name: hlra-guacd
+    restart: unless-stopped
+
+volumes:
+  hlra_data:
+
+```
+
 ### 2. Запустите
 
 ```bash

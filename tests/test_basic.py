@@ -23,6 +23,16 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 
 
+def test_settings_read_hlra_prefixed_env(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("HLRA_GUACD_HOST", "guacd")
+    monkeypatch.setenv("HLRA_GUACD_PORT", "4822")
+    settings = Settings()
+    assert settings.guacd_host == "guacd"
+    assert settings.guacd_port == 4822
+
+
 def test_healthz():
     with TestClient(app) as client:
         r = client.get("/healthz")

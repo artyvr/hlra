@@ -14,7 +14,7 @@ from app.db import SessionLocal, init_db
 from app.models import Connection, User
 from app.routers import auth, connections, terminal
 from app.security import hash_password
-from app.services.rdp_session import RdpSession
+from app.services.rdp_session import DEFAULT_RDP_QUALITY, RdpSession
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -135,5 +135,6 @@ async def connect_page(conn_id: int, request: Request):
             "user": user,
             "conn": conn,
             "rdp_available": RdpSession.backend_available(),
+            "rdp_quality_default": DEFAULT_RDP_QUALITY,
         },
     )

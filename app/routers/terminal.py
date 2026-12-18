@@ -10,7 +10,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.models import Connection, Protocol, User
 from app.security import decrypt_secret, read_session_token
-from app.services.rdp_session import RdpError, RdpSession
+from app.services.rdp_session import RdpError, RdpSession, normalize_rdp_quality
 from app.services.ssh_bridge import SSHBridge
 from app.services.vnc_bridge import VNCBridge
 
@@ -140,6 +140,7 @@ async def rdp_ws(websocket: WebSocket, conn_id: int):
     width = _ws_int(websocket, "width", 1280, 320, 4096)
     height = _ws_int(websocket, "height", 720, 200, 2160)
     dpi = _ws_int(websocket, "dpi", 96, 48, 240)
+    quality = normalize_rdp_quality(websocket.query_params.get("quality"))
 
     session = RdpSession(
         host=conn.host,
@@ -149,6 +150,7 @@ async def rdp_ws(websocket: WebSocket, conn_id: int):
         width=width,
         height=height,
         dpi=dpi,
+        quality=quality,
     )
     try:
         vnc_port = await session.start()

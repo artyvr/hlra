@@ -9,6 +9,8 @@
     .rdp-notice h2 { margin: 0 0 8px; font-size: 20px; }
     .rdp-notice p { color: #b7c3d1; line-height: 1.6; margin: 0 0 10px; }
     .rdp-notice code { background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 6px; }
+    .quality-picker { display: inline-flex; align-items: center; gap: 8px; color: #b7c3d1; font-size: 13px; }
+    .quality-picker .input-sm { padding: 6px 10px; height: 34px; font-size: 13px; width: auto; min-width: 118px; }
   </style>
 {% endblock %}
 {% block body %}
@@ -25,6 +27,17 @@
   </div>
   <div class="topbar-right">
     <div class="session-status" id="session-status"><span class="status-dot status-connecting"></span><span id="session-status-text">Подключение...</span></div>
+    {% if rdp_available %}
+    <label class="quality-picker" title="Качество RDP-сессии (применяется при подключении)">
+      <span>Качество</span>
+      <select id="rdp-quality" class="input input-sm">
+        <option value="high"{% if rdp_quality_default == 'high' %} selected{% endif %}>Высокое</option>
+        <option value="medium"{% if rdp_quality_default == 'medium' %} selected{% endif %}>Среднее</option>
+        <option value="low"{% if rdp_quality_default == 'low' %} selected{% endif %}>Низкое</option>
+      </select>
+    </label>
+    <button class="btn btn-ghost btn-sm" type="button" id="btn-reconnect" title="Переподключиться с выбранным качеством">Переподключить</button>
+    {% endif %}
     <button class="btn btn-ghost btn-sm" type="button" id="btn-ctrlaltdel" title="Отправить Ctrl+Alt+Del">Ctrl+Alt+Del</button>
     <button class="btn btn-ghost btn-sm" type="button" id="btn-fullscreen" title="Полноэкранный режим">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M8 21H4a1 1 0 0 1-1-1v-4m13 5h4a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -62,10 +75,36 @@
   const statusText = document.getElementById('session-status-text');
   const wrap = document.getElementById('remote-wrap');
   const fsBtn = document.getElementById('btn-fullscreen');
+  const qualitySelect = document.getElementById('rdp-quality');
+  const reconnectBtn = document.getElementById('btn-reconnect');
+  const defaultQuality = {{ rdp_quality_default|tojson }};
+  const qualityKey = 'hlra.rdp.quality';
 
   function setStatus(state, text) {
     statusEl.querySelector('.status-dot').className = 'status-dot status-' + state;
     statusText.textContent = text;
+  }
+
+  function currentQuality() {
+    const value = (qualitySelect && qualitySelect.value) || defaultQuality || 'high';
+    return ['high', 'medium', 'low'].includes(value) ? value : 'high';
+  }
+
+  function loadQuality() {
+    try {
+      const saved = localStorage.getItem(qualityKey);
+      if (saved && ['high', 'medium', 'low'].includes(saved)) return saved;
+    } catch (_) { /* ignore */ }
+    return defaultQuality || 'high';
+  }
+
+  function saveQuality(value) {
+    try { localStorage.setItem(qualityKey, value); } catch (_) { /* ignore */ }
+  }
+
+  if (qualitySelect) {
+    qualitySelect.value = loadQuality();
+    qualitySelect.addEventListener('change', () => saveQuality(currentQuality()));
   }
 
   function wsUrl(path) {
@@ -75,22 +114,44 @@
       width: String(Math.max(800, Math.floor(rect.width || window.innerWidth - 80))),
       height: String(Math.max(600, Math.floor(rect.height || window.innerHeight - 160))),
       dpi: String(Math.round((window.devicePixelRatio || 1) * 96)),
+      quality: currentQuality(),
     });
     return `${proto}//${location.host}${path}?${params}`;
   }
 
-  const rfb = new RFB(document.getElementById('vnc-canvas-area'), wsUrl('/ws/rdp/{{ conn.id }}'));
-  rfb.scaleViewport = true;
-  rfb.resizeSession = false;
-  rfb.background = '#0b0f14';
+  let rfb = null;
+  let manualDisconnect = false;
 
-  rfb.addEventListener('connect', () => setStatus('ok', 'Подключено'));
-  rfb.addEventListener('disconnect', (e) => {
-    setStatus('error', e.detail.clean ? 'Отключено' : 'Соединение потеряно');
-  });
-  rfb.addEventListener('securityfailure', (e) => {
-    setStatus('error', 'Ошибка безопасности: ' + (e.detail?.reason || 'unknown'));
-  });
+  function connect() {
+    manualDisconnect = false;
+    setStatus('connecting', 'Подключение...');
+    rfb = new RFB(document.getElementById('vnc-canvas-area'), wsUrl('/ws/rdp/{{ conn.id }}'));
+    rfb.scaleViewport = true;
+    rfb.resizeSession = false;
+    rfb.background = '#0b0f14';
+
+    rfb.addEventListener('connect', () => setStatus('ok', 'Подключено'));
+    rfb.addEventListener('disconnect', (e) => {
+      if (manualDisconnect) return;
+      setStatus('error', e.detail.clean ? 'Отключено' : 'Соединение потеряно');
+    });
+    rfb.addEventListener('securityfailure', (e) => {
+      setStatus('error', 'Ошибка безопасности: ' + (e.detail?.reason || 'unknown'));
+    });
+  }
+
+  function reconnect() {
+    if (!rfb) { connect(); return; }
+    manualDisconnect = true;
+    setStatus('connecting', 'Переподключение...');
+    try { rfb.disconnect(); } catch (_) { /* ignore */ }
+    // Give the server a moment to tear down the previous session.
+    setTimeout(connect, 300);
+  }
+
+  connect();
+
+  reconnectBtn.addEventListener('click', reconnect);
 
   document.getElementById('btn-ctrlaltdel').addEventListener('click', () => {
     if (rfb) rfb.sendCtrlAltDel();

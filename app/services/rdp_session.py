@@ -31,6 +31,47 @@ class RdpError(Exception):
     """Raised when an RDP session cannot be started."""
 
 
+QUALITY_PRESETS: dict[str, dict[str, object]] = {
+    # Highest visual fidelity (default).
+    "high": {
+        "bpp": 32,
+        "compression": True,
+        "fonts": True,
+        "wallpaper": True,
+        "themes": True,
+        "window_drag": True,
+        "menu_anims": False,
+    },
+    # Balanced quality/bandwidth.
+    "medium": {
+        "bpp": 16,
+        "compression": True,
+        "fonts": True,
+        "wallpaper": False,
+        "themes": False,
+        "window_drag": False,
+        "menu_anims": False,
+    },
+    # Lowest bandwidth usage.
+    "low": {
+        "bpp": 8,
+        "compression": True,
+        "fonts": False,
+        "wallpaper": False,
+        "themes": False,
+        "window_drag": False,
+        "menu_anims": False,
+    },
+}
+DEFAULT_RDP_QUALITY = "high"
+
+
+def normalize_rdp_quality(value: str | None) -> str:
+    """Return a supported quality name, falling back to the default (high)."""
+    quality = (value or DEFAULT_RDP_QUALITY).strip().lower()
+    return quality if quality in QUALITY_PRESETS else DEFAULT_RDP_QUALITY
+
+
 class RdpSession:
     """Own the subprocesses for a single RDP session."""
 
@@ -44,6 +85,7 @@ class RdpSession:
         width: int = 1280,
         height: int = 720,
         dpi: int = 96,
+        quality: str = DEFAULT_RDP_QUALITY,
     ) -> None:
         self.host = host
         self.port = port
@@ -52,6 +94,7 @@ class RdpSession:
         self.width = width
         self.height = height
         self.dpi = dpi
+        self.quality = normalize_rdp_quality(quality)
 
         self.display: int | None = None
         self.vnc_port: int | None = None
@@ -122,13 +165,14 @@ class RdpSession:
         self.vnc_port = await self._reserve_port()
 
         display_name = f":{self.display}"
+        # Xvfb framebuffer depth stays at 24 for compatibility; RDP /bpp controls quality.
         self._processes.append(
             await asyncio.create_subprocess_exec(
                 settings.rdp_xvfb_bin,
                 display_name,
                 "-screen",
                 "0",
-                f"{self.width}x{self.height}x{settings.rdp_color_depth}",
+                f"{self.width}x{self.height}x24",
                 "-nolisten",
                 "tcp",
                 "-noreset",
@@ -177,35 +221,49 @@ class RdpSession:
             raise RdpError(f"FreeRDP exited during startup (code {proc.returncode})")
 
         logger.info(
-            "RDP session started: target=%s:%s display=%s vnc_port=%s size=%sx%s",
+            "RDP session started: target=%s:%s display=%s vnc_port=%s size=%sx%s quality=%s",
             self.host,
             self.port,
             display_name,
             self.vnc_port,
             self.width,
             self.height,
+            self.quality,
         )
         return self.vnc_port
 
+    def _quality_profile(self) -> dict[str, object]:
+        return QUALITY_PRESETS[self.quality]
+
     def _build_freerdp_args(self) -> list[str]:
         """Build FreeRDP args; credentials are fed via stdin (never in argv)."""
+        profile = self._quality_profile()
         desktop_scale = max(100, min(250, round(self.dpi / 96 * 100)))
-        return [
+        args = [
             f"/v:{self.host}",
             f"/port:{self.port}",
             f"/u:{self.username}",
             f"/p:{self.password}",
             f"/size:{self.width}x{self.height}",
-            f"/bpp:{settings.rdp_color_depth}",
+            f"/bpp:{int(profile['bpp'])}",
             f"/scale-desktop:{desktop_scale}",
             "/cert:ignore",
-            "+compression",
-            "+fonts",
-            "-wallpaper",
-            "-window-drag",
-            "-menu-anims",
-            "-themes",
         ]
+
+        def toggle(flag: str, enabled: bool) -> str:
+            return f"{'+' if enabled else '-'}{flag}"
+
+        args.extend(
+            [
+                toggle("compression", bool(profile["compression"])),
+                toggle("fonts", bool(profile["fonts"])),
+                toggle("wallpaper", bool(profile["wallpaper"])),
+                toggle("window-drag", bool(profile["window_drag"])),
+                toggle("menu-anims", bool(profile["menu_anims"])),
+                toggle("themes", bool(profile["themes"])),
+            ]
+        )
+        return args
 
     async def close(self) -> None:
         """Terminate session processes, newest first."""

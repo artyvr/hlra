@@ -1,5 +1,32 @@
 # syntax=docker/dockerfile:1
 
+# --- builder: install Python dependencies into a virtualenv ---
+FROM python:3.12-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /build
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copy only metadata needed to resolve dependencies (better layer caching).
+COPY pyproject.toml ./
+
+# Install runtime dependencies only (the app itself is copied in the runtime stage).
+RUN pip install --upgrade pip \
+    && python - <<'PY'
+import tomllib, pathlib, subprocess, sys
+
+data = tomllib.loads(pathlib.Path("pyproject.toml").read_text())
+deps = data["project"]["dependencies"]
+if not deps:
+    sys.exit(0)
+subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-cache-dir", *deps])
+PY
+
+# --- runtime: minimal image with only what's needed to run ---
 FROM python:3.12-slim AS runtime
 
 ARG VERSION=dev
@@ -16,7 +43,7 @@ LABEL org.opencontainers.image.title="HLRA" \
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
 
@@ -37,13 +64,11 @@ RUN apt-get update \
     && command -v Xvfb >/dev/null \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python deps first for better layer caching
-COPY pyproject.toml README.md ./
-COPY app ./app
-RUN pip install --upgrade pip \
-    && pip install .
+# Bring in Python dependencies from the builder stage.
+COPY --from=builder /opt/venv /opt/venv
 
-# Copy the rest of the application
+# Copy the application (only runtime files).
+COPY app ./app
 COPY templates ./templates
 COPY static ./static
 

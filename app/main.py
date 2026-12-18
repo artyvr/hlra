@@ -11,9 +11,10 @@ from sqlalchemy import func, select
 
 from app.config import settings
 from app.db import SessionLocal, init_db
-from app.models import User
+from app.models import Connection, User
 from app.routers import auth, connections, terminal
 from app.security import hash_password
+from app.services.rdp_session import RdpSession
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
@@ -65,28 +66,32 @@ async def login_page(request: Request):
     )
 
 
-@app.get("/")
-async def index(request: Request):
-    # Manual auth check for HTML page.
+async def _current_user(request: Request) -> User | None:
     from app.security import read_session_token
 
     token = request.cookies.get(settings.session_cookie_name)
     data = read_session_token(token) if token else None
     if not data or "uid" not in data:
-        return RedirectResponse(url="/login", status_code=303)
-
+        return None
     async with SessionLocal() as db:
         result = await db.execute(select(User).where(User.id == int(data["uid"])))
         user = result.scalar_one_or_none()
         if not user or not user.is_active:
-            return RedirectResponse(url="/login", status_code=303)
+            return None
+        return user
 
-        from app.models import Connection
 
-        conns_result = await db.execute(
+@app.get("/")
+async def index(request: Request):
+    user = await _current_user(request)
+    if not user:
+        return RedirectResponse(url="/login", status_code=303)
+
+    async with SessionLocal() as db:
+        result = await db.execute(
             select(Connection).where(Connection.owner_id == user.id).order_by(Connection.name.asc())
         )
-        conns = conns_result.scalars().all()
+        conns = result.scalars().all()
 
     return templates.TemplateResponse(
         request,
@@ -95,34 +100,26 @@ async def index(request: Request):
             "request": request,
             "user": user,
             "connections": conns,
-            "guacd_configured": bool(settings.guacd_host),
+            "rdp_available": RdpSession.backend_available(),
         },
     )
 
 
 @app.get("/connect/{conn_id}")
 async def connect_page(conn_id: int, request: Request):
-    from app.models import Connection
-    from app.security import read_session_token
-
-    token = request.cookies.get(settings.session_cookie_name)
-    data = read_session_token(token) if token else None
-    if not data or "uid" not in data:
+    user = await _current_user(request)
+    if not user:
         return RedirectResponse(url="/login", status_code=303)
 
     async with SessionLocal() as db:
-        user = (
-            await db.execute(select(User).where(User.id == int(data["uid"])))
-        ).scalar_one_or_none()
-        if not user or not user.is_active:
-            return RedirectResponse(url="/login", status_code=303)
         conn = (
             await db.execute(
                 select(Connection).where(Connection.id == conn_id, Connection.owner_id == user.id)
             )
         ).scalar_one_or_none()
-        if not conn:
-            return RedirectResponse(url="/", status_code=303)
+
+    if not conn:
+        return RedirectResponse(url="/", status_code=303)
 
     template = {
         "ssh": "terminal.html",
@@ -137,6 +134,6 @@ async def connect_page(conn_id: int, request: Request):
             "request": request,
             "user": user,
             "conn": conn,
-            "guacd_configured": bool(settings.guacd_host),
+            "rdp_available": RdpSession.backend_available(),
         },
     )

@@ -16,6 +16,8 @@ services:
       HLRA_ADMIN_USERNAME: ${HLRA_ADMIN_USERNAME:-admin}
       HLRA_ADMIN_PASSWORD: ${HLRA_ADMIN_PASSWORD:-admin}
       HLRA_SECURE_COOKIES: ${HLRA_SECURE_COOKIES:-false}
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - hlra_data:/app/data
     healthcheck:

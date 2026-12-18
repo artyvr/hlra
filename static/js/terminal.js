@@ -25,26 +25,27 @@
     fontSize: 14,
     fontFamily: "'Cascadia Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace",
     theme: {
-      background: '#0a0f14',
-      foreground: '#d7e3ef',
-      cursor: '#7ee2b8',
-      selectionBackground: 'rgba(79, 140, 255, 0.28)',
-      black: '#0f1720',
-      red: '#ff7b7b',
-      green: '#56dba0',
-      yellow: '#f2c86a',
-      blue: '#6aa0ff',
-      magenta: '#c79af5',
-      cyan: '#7ad7e3',
-      white: '#d7e3ef',
-      brightBlack: '#6f8194',
-      brightRed: '#ff9a9a',
-      brightGreen: '#7ee8b8',
-      brightYellow: '#ffd98a',
-      brightBlue: '#96beff',
-      brightMagenta: '#dab7ff',
-      brightCyan: '#a3e9f1',
-      brightWhite: '#f2f7fb',
+      // Monokai Classic
+      background: '#272822',
+      foreground: '#f8f8f2',
+      cursor: '#f8f8f2',
+      selectionBackground: 'rgba(174, 129, 255, 0.3)',
+      black: '#272822',
+      red: '#f92672',
+      green: '#a6e22e',
+      yellow: '#e6db74',
+      blue: '#66d9ef',
+      magenta: '#ae81ff',
+      cyan: '#66d9ef',
+      white: '#f8f8f2',
+      brightBlack: '#75715e',
+      brightRed: '#f92672',
+      brightGreen: '#a6e22e',
+      brightYellow: '#e6db74',
+      brightBlue: '#66d9ef',
+      brightMagenta: '#ae81ff',
+      brightCyan: '#66d9ef',
+      brightWhite: '#f9f8f5',
     },
     allowProposedApi: false,
     scrollback: 5000,
@@ -71,17 +72,20 @@
     const cols = term.cols;
     const rows = term.rows;
     const url = wsUrl(cfg.wsPath + '?cols=' + cols + '&rows=' + rows);
-    socket = new WebSocket(url);
-    socket.binaryType = 'arraybuffer';
+    const current = new WebSocket(url);
+    socket = current;
+    current.binaryType = 'arraybuffer';
 
-    socket.addEventListener('open', function () {
+    current.addEventListener('open', function () {
+      if (socket !== current) return;
       setStatus('ok', 'Подключено');
       fitAddon.fit();
       sendResize();
       term.focus();
     });
 
-    socket.addEventListener('message', function (ev) {
+    current.addEventListener('message', function (ev) {
+      if (socket !== current) return;
       if (typeof ev.data === 'string') {
         // Control/status messages from server
         try {
@@ -107,14 +111,16 @@
       term.write(bytes);
     });
 
-    socket.addEventListener('close', function (ev) {
-      if (manuallyClosed) return;
+    current.addEventListener('close', function (ev) {
+      // Ignore late events from a socket that was replaced by a reconnect.
+      if (socket !== current || manuallyClosed) return;
       if (ev.code === 4401) setStatus('error', 'Не авторизован');
       else if (ev.code === 4404) setStatus('error', 'Подключение не найдено');
       else setStatus('error', 'Отключено');
     });
 
-    socket.addEventListener('error', function () {
+    current.addEventListener('error', function () {
+      if (socket !== current) return;
       setStatus('error', 'Ошибка соединения');
     });
   }

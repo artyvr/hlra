@@ -20,4 +20,8 @@ data/*.db-*
 Thumbs.db
 .idea
 .vscode
+.github
+CONTRIBUTING.md
+SECURITY.md
+docker-compose*.yml
 tests

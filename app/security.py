@@ -45,6 +45,15 @@ def decrypt_secret(value: str) -> str:
         return ""
 
 
+def password_session_marker(password_hash: str) -> str:
+    """Fingerprint used in session tokens so password changes invalidate sessions."""
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:16]
+
+
+def session_token_matches_password(data: dict[str, Any], password_hash: str) -> bool:
+    return data.get("pm") == password_session_marker(password_hash)
+
+
 def _serializer() -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(settings.secret_key, salt="hlra-session")
 

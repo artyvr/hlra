@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Пользователи — HLRA{% endblock %}
+{% block body %}
+<header class="topbar">
+  <div class="topbar-left">
+    <a class="icon-btn" href="/" title="Назад к подключениям" aria-label="Назад к подключениям">
+      <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 19l-7-7 7-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <div>
+      <div class="topbar-title">{{ user.username }}</div>
+      <div class="topbar-sub">Управление пользователями</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="user-chip">
+      <span class="user-avatar">{{ user.username[:1] | upper }}</span>
+      <span class="user-name">{{ user.username }}</span>
+    </div>
+    <form method="post" action="/logout">
+      <button class="btn btn-ghost" type="submit">Выйти</button>
+    </form>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-header page-header-actions-only">
+    <button class="btn btn-primary" type="button" onclick="openUserModal()">Новый пользователь</button>
+  </div>
+
+  {% if created %}<div class="alert alert-success">Пользователь создан.</div>{% endif %}
+  {% if reset %}<div class="alert alert-success">Пароль пользователя обновлён.</div>{% endif %}
+  {% if error == 'exists' %}<div class="alert alert-error">Пользователь с таким логином уже существует.</div>{% endif %}
+  {% if error == 'invalid' %}<div class="alert alert-error">Проверьте логин и пароль (минимум 3 и 4 символа).</div>{% endif %}
+  {% if error == 'connection' %}<div class="alert alert-error">Проверьте данные подключений: название, протокол, хост и порт.</div>{% endif %}
+  {% if error == 'password' %}<div class="alert alert-error">Новый пароль слишком короткий (минимум 4 символа).</div>{% endif %}
+  {% if error == 'notfound' %}<div class="alert alert-error">Пользователь не найден.</div>{% endif %}
+
+  <div class="user-management-summary">
+    <div class="user-count-chip">Всего <strong>{{ users|length }}</strong></div>
+    <div class="user-count-chip">Администраторов <strong>{{ users|selectattr('is_admin')|list|length }}</strong></div>
+  </div>
+
+  <div class="user-list">
+    {% for item in users %}
+    <article class="user-item">
+      <div class="user-item-main">
+        <span class="user-avatar">{{ item.username[:1] | upper }}</span>
+        <div>
+          <div class="user-item-name">{{ item.username }}</div>
+          <div class="user-item-meta">Подключений: {{ item.connections_count }}</div>
+        </div>
+        {% if item.is_admin %}<span class="badge">admin</span>{% endif %}
+        {% if not item.is_active %}<span class="badge badge-muted">неактивен</span>{% endif %}
+      </div>
+      <div class="user-item-actions">
+        <button class="btn btn-ghost btn-sm" type="button" onclick='openResetModal({{ item.id }}, {{ item.username|tojson }})'>
+          Сбросить пароль
+        </button>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</main>
+
+<div class="modal" id="user-modal" aria-hidden="true">
+  <div class="modal-backdrop" onclick="closeUserModal()"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="user-modal-title">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow" id="user-modal-eyebrow">Новый пользователь</p>
+        <h2 class="modal-title" id="user-modal-title">Добавить пользователя</h2>
+      </div>
+      <button class="icon-btn" type="button" onclick="closeUserModal()" aria-label="Закрыть окно">
+        <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <form method="post" action="/api/users" id="user-form" class="form-stack">
+      <label class="field">
+        <span class="field-label">Логин</span>
+        <input class="input" name="username" id="u-username" required minlength="3" maxlength="64" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span class="field-label">Пароль</span>
+        <input class="input" name="password" id="u-password" type="password" required minlength="4" maxlength="256" autocomplete="new-password" />
+      </label>
+
+      <div class="user-conn-section">
+        <div class="user-conn-header">
+          <h3 class="user-conn-title">Подключения пользователя</h3>
+          <button class="btn btn-ghost btn-sm" type="button" onclick="addUserConnection()">+ Добавить</button>
+        </div>
+        <p class="user-conn-hint">Необязательно. Можно добавить сразу, затем пользователь сможет управлять ими сам.</p>
+        <div class="user-conn-list" id="user-conn-list"></div>
+      </div>
+      <input type="hidden" name="connections" id="u-connections" value="[]" />
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" onclick="closeUserModal()">Отмена</button>
+        <button class="btn btn-primary" type="submit">Создать</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal" id="reset-modal" aria-hidden="true">
+  <div class="modal-backdrop" onclick="closeResetModal()"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
+    <div class="modal-header">
+      <div>
+        <p class="eyebrow">Сброс пароля</p>
+        <h2 class="modal-title" id="reset-modal-title">Новый пароль</h2>
+      </div>
+      <button class="icon-btn" type="button" onclick="closeResetModal()" aria-label="Закрыть окно">
+        <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <form method="post" id="reset-form" class="form-stack">
+      <input type="hidden" name="user_id" id="r-user-id" value="" />
+      <p class="user-conn-hint" id="reset-user-label"></p>
+      <label class="field">
+        <span class="field-label">Новый пароль</span>
+        <input class="input" name="password" id="r-password" type="password" required minlength="4" maxlength="256" autocomplete="new-password" />
+      </label>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" onclick="closeResetModal()">Отмена</button>
+        <button class="btn btn-primary" type="submit">Сбросить</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/users.js"></script>
+{% endblock %}

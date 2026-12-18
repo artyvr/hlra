@@ -37,6 +37,7 @@
   });
 
   function openModal() {
+    modal._returnFocus = document.activeElement;
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
@@ -47,7 +48,31 @@
     modal.classList.remove('is-open');
     modal.setAttribute('aria-hidden', 'true');
     document.body.style.overflow = '';
+    if (modal._returnFocus && typeof modal._returnFocus.focus === 'function') {
+      modal._returnFocus.focus();
+    }
+    modal._returnFocus = null;
   };
+
+  function trapFocus(e) {
+    if (e.key !== 'Tab') return;
+    const focusable = Array.from(
+      modal.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), ' +
+          'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter(el => el.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   window.openConnModal = function () {
     form.action = '/api/connections';
@@ -85,8 +110,8 @@
   if (newBtn) newBtn.addEventListener('click', window.openConnModal);
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && modal.classList.contains('is-open')) {
-      window.closeConnModal();
-    }
+    if (!modal.classList.contains('is-open')) return;
+    trapFocus(e);
+    if (e.key === 'Escape') window.closeConnModal();
   });
 })();

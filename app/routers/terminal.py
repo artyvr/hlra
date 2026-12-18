@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Connection, Protocol, User
-from app.security import decrypt_secret, read_session_token
+from app.security import decrypt_secret, read_session_token, session_token_matches_password
 from app.services.rdp_session import RdpError, RdpSession, normalize_rdp_quality
 from app.services.ssh_bridge import SSHBridge
 from app.services.vnc_bridge import VNCBridge
@@ -48,6 +48,8 @@ async def _authenticate_websocket(websocket: WebSocket) -> User | None:
         result = await db.execute(select(User).where(User.id == int(data["uid"])))
         user = result.scalar_one_or_none()
         if not user or not user.is_active:
+            return None
+        if not session_token_matches_password(data, user.password_hash):
             return None
         return user
 

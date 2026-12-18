@@ -3,13 +3,13 @@
 {% block head %}
   <link rel="stylesheet" href="/static/vendor/novnc/novnc-base.css" />
   <style>
-    #vnc-container { width: 100%; height: 100%; overflow: hidden; background: #0b0f14; border-radius: 12px; }
+    #vnc-container { width: 100%; height: 100%; overflow: hidden; background: var(--bg); border-radius: 12px; }
     #vnc-canvas-area { width: 100%; height: 100%; }
-    .rdp-notice { padding: 24px; max-width: 720px; margin: 40px auto; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; }
+    .rdp-notice { padding: 24px; max-width: 720px; margin: 40px auto; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px; }
     .rdp-notice h2 { margin: 0 0 8px; font-size: 20px; }
-    .rdp-notice p { color: #b7c3d1; line-height: 1.6; margin: 0 0 10px; }
-    .rdp-notice code { background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 6px; }
-    .quality-picker { display: inline-flex; align-items: center; gap: 8px; color: #b7c3d1; font-size: 13px; }
+    .rdp-notice p { color: var(--text-muted); line-height: 1.6; margin: 0 0 10px; }
+    .rdp-notice code { background: var(--bg-soft); padding: 2px 6px; border-radius: 6px; }
+    .quality-picker { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; }
     .quality-picker .input-sm { padding: 6px 10px; height: 34px; font-size: 13px; width: auto; min-width: 118px; }
   </style>
 {% endblock %}
@@ -121,14 +121,22 @@
 
   let rfb = null;
   let manualDisconnect = false;
+  let reconnectTimer = null;
+  let reconnecting = false;
+
+  function finishReconnect() {
+    reconnecting = false;
+    if (reconnectBtn) reconnectBtn.disabled = false;
+  }
 
   function connect() {
+    reconnectTimer = null;
     manualDisconnect = false;
     setStatus('connecting', 'Подключение...');
     rfb = new RFB(document.getElementById('vnc-canvas-area'), wsUrl('/ws/rdp/{{ conn.id }}'));
     rfb.scaleViewport = true;
     rfb.resizeSession = false;
-    rfb.background = '#0b0f14';
+    rfb.background = '#272822';
 
     rfb.addEventListener('connect', () => setStatus('ok', 'Подключено'));
     rfb.addEventListener('disconnect', (e) => {
@@ -141,12 +149,23 @@
   }
 
   function reconnect() {
-    if (!rfb) { connect(); return; }
+    if (reconnecting) return;
+    reconnecting = true;
+    if (reconnectBtn) reconnectBtn.disabled = true;
+    if (!rfb) {
+      connect();
+      finishReconnect();
+      return;
+    }
     manualDisconnect = true;
     setStatus('connecting', 'Переподключение...');
     try { rfb.disconnect(); } catch (_) { /* ignore */ }
     // Give the server a moment to tear down the previous session.
-    setTimeout(connect, 300);
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      connect();
+      finishReconnect();
+    }, 300);
   }
 
   connect();

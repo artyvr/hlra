@@ -10,9 +10,32 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.db import get_db
 from app.models import User
-from app.security import create_session_token, hash_password, verify_password
+from app.security import (
+    create_session_token,
+    hash_password,
+    password_session_marker,
+    verify_password,
+)
 
 router = APIRouter()
+
+
+def _redirect_with_session(user: User) -> RedirectResponse:
+    """Build the post-login redirect and attach the session cookie."""
+    token = create_session_token(
+        {"uid": user.id, "u": user.username, "pm": password_session_marker(user.password_hash)}
+    )
+    response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(
+        settings.session_cookie_name,
+        token,
+        max_age=settings.session_max_age,
+        httponly=True,
+        samesite="lax",
+        secure=settings.secure_cookies,
+        path="/",
+    )
+    return response
 
 
 @router.post("/login")
@@ -30,18 +53,7 @@ async def login(
             return RedirectResponse(url="/login?error=1", status_code=status.HTTP_303_SEE_OTHER)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
-    token = create_session_token({"uid": user.id, "u": user.username})
-    response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(
-        settings.session_cookie_name,
-        token,
-        max_age=settings.session_max_age,
-        httponly=True,
-        samesite="lax",
-        secure=settings.secure_cookies,
-        path="/",
-    )
-    return response
+    return _redirect_with_session(user)
 
 
 @router.post("/logout")
@@ -77,15 +89,4 @@ async def setup_admin(
     await db.commit()
     await db.refresh(user)
 
-    token = create_session_token({"uid": user.id, "u": user.username})
-    response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    response.set_cookie(
-        settings.session_cookie_name,
-        token,
-        max_age=settings.session_max_age,
-        httponly=True,
-        samesite="lax",
-        secure=settings.secure_cookies,
-        path="/",
-    )
-    return response
+    return _redirect_with_session(user)

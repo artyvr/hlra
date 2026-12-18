@@ -13,7 +13,7 @@
 
 ```bash
 uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
+uv sync --frozen --extra dev
 cp .env.example .env
 uvicorn app.main:app --reload
 ```
@@ -21,8 +21,8 @@ uvicorn app.main:app --reload
 Проверки:
 
 ```bash
-ruff check .
-pytest
+uv run ruff check .
+uv run pytest -q
 ```
 
 ## Публикация Docker-образа

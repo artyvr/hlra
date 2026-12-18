@@ -11,20 +11,14 @@ WORKDIR /build
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Copy only metadata needed to resolve dependencies (better layer caching).
-COPY pyproject.toml ./
+# Copy dependency metadata and the lockfile for reproducible, cache-friendly installs.
+COPY pyproject.toml uv.lock ./
 
-# Install runtime dependencies only (the app itself is copied in the runtime stage).
-RUN pip install --upgrade pip \
-    && python - <<'PY'
-import tomllib, pathlib, subprocess, sys
-
-data = tomllib.loads(pathlib.Path("pyproject.toml").read_text())
-deps = data["project"]["dependencies"]
-if not deps:
-    sys.exit(0)
-subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-cache-dir", *deps])
-PY
+# Install exactly the locked runtime dependencies (the app is copied in the runtime stage).
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install uv \
+    && uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt \
+    && pip install -r /tmp/requirements.txt
 
 # --- runtime: minimal image with only what's needed to run ---
 FROM python:3.12-slim AS runtime
@@ -38,7 +32,7 @@ LABEL org.opencontainers.image.title="HLRA" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
-      org.opencontainers.image.source="https://github.com/your-username/hlra" \
+      org.opencontainers.image.source="https://github.com/artyvr/hlra" \
       org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -50,7 +44,9 @@ WORKDIR /app
 # Self-contained RDP stack: FreeRDP client, virtual X server and VNC bridge.
 # Browser assets are vendored in ./static, so no CDN is needed at runtime.
 # Required packages for RDP sessions: freerdp3-x11 (or freerdp2-x11 fallback), xvfb, x11vnc.
-RUN apt-get update \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         x11vnc \
@@ -61,8 +57,7 @@ RUN apt-get update \
     && (command -v xfreerdp3 >/dev/null || ln -sf /usr/bin/xfreerdp /usr/local/bin/xfreerdp3) \
     && command -v xfreerdp3 >/dev/null \
     && command -v x11vnc >/dev/null \
-    && command -v Xvfb >/dev/null \
-    && rm -rf /var/lib/apt/lists/*
+    && command -v Xvfb >/dev/null
 
 # Bring in Python dependencies from the builder stage.
 COPY --from=builder /opt/venv /opt/venv

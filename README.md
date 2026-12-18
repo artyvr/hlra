@@ -10,8 +10,9 @@ HLRA — веб-менеджер удалённых подключений по 
 ## Возможности
 
 - **Протоколы:** SSH, RDP, VNC.
-- **Web UI:** современный адаптивный интерфейс, работает в браузере без доступа к интернету.
+- **Web UI:** современный адаптивный интерфейс в цветовой схеме Monokai Classic (включая тему терминала), работает в браузере без доступа к интернету.
 - **Авторизация:** вход по логину/паролю, сессии на cookie, пароли хэшируются (bcrypt).
+- **Пользователи:** администратор создаёт пользователей (при желании — сразу с подключениями) и сбрасывает их пароли; обычные пользователи видят и меняют только свои подключения.
 - **Хранилище:** SQLite, пароли подключений шифруются (Fernet, ключ выводится из `HLRA_SECRET_KEY`).
 - **SSH:** интерактивный терминал на базе локально вендорированного xterm.js + WebSocket к Paramiko.
 - **RDP:** `xfreerdp3` в виртуальном X-дисплее (Xvfb) + локальный x11vnc + noVNC в браузере.
@@ -80,6 +81,7 @@ SSH и VNC работают без системных зависимостей; 
 Browser
   ├── /login, /                 -> FastAPI + Jinja2
   ├── /api/connections          -> CRUD подключений
+  ├── /api/users                -> управление пользователями (только admin)
   ├── /ws/ssh/{id}              -> WebSocket <-> SSH (Paramiko)
   ├── /ws/vnc/{id}              -> WebSocket <-> TCP (noVNC)
   └── /ws/rdp/{id}              -> WebSocket <-> x11vnc <-> Xvfb <-> xfreerdp3
@@ -107,28 +109,37 @@ Browser
 - Ограничьте доступ к HLRA (VPN/firewall), так как он даёт доступ к удалённым машинам.
 - Внутренний VNC-порт слушает только `127.0.0.1`; доступ к нему возможен только через
   аутентифицированный WebSocket HLRA.
+- SSH по умолчанию автоматически принимает новые host keys (`AutoAddPolicy`). Если подключения
+  выходят в недоверенную сеть, проверка отпечатков хоста должна быть включена отдельно.
 
 ## Разработка
 
 ```bash
-uv pip install -e ".[dev]"
-ruff check .
-pytest -q
+uv sync --frozen --extra dev   # установка строго из uv.lock
+uv run ruff check .
+uv run pytest -q
 ```
+
+Тесты изолированы: `tests/conftest.py` перед каждым тестом очищает тестовую БД,
+поэтому порядок запуска тестов не влияет на результат.
 
 Структура:
 
 ```text
 app/
-  main.py                 # FastAPI, страницы, bootstrap
+  main.py                 # FastAPI, lifespan, bootstrap admin
   config.py               # настройки из env
   db.py / models.py       # SQLAlchemy
-  security.py / deps.py   # авторизация, шифрование
+  security.py / deps.py   # единая проверка сессии, шифрование
+  http_utils.py           # согласование Accept (HTML vs JSON)
   routers/
+    pages.py              # HTML-страницы (/ , /login, /users, /connect)
     auth.py               # login/logout/setup
+    users.py              # управление пользователями (admin)
     connections.py        # CRUD подключений
     terminal.py           # WebSocket-эндпоинты
   services/
+    connection_service.py # валидация и создание подключений
     ssh_bridge.py         # SSH <-> WebSocket
     vnc_bridge.py         # WebSocket <-> TCP
     rdp_session.py        # FreeRDP + Xvfb + x11vnc

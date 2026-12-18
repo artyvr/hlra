@@ -3,7 +3,7 @@
 {% block head %}
   <link rel="stylesheet" href="/static/vendor/novnc/novnc-base.css" />
   <style>
-    #vnc-container { width: 100%; height: 100%; overflow: hidden; background: #0b0f14; border-radius: 12px; }
+    #vnc-container { width: 100%; height: 100%; overflow: hidden; background: var(--bg); border-radius: 12px; }
     #vnc-canvas-area { width: 100%; height: 100%; }
   </style>
 {% endblock %}
@@ -72,7 +72,7 @@
   });
   rfb.scaleViewport = true;
   rfb.resizeSession = true;
-  rfb.background = '#0b0f14';
+  rfb.background = '#272822';
 
   rfb.addEventListener('connect', () => setStatus('ok', 'Подключено'));
   rfb.addEventListener('disconnect', (e) => {

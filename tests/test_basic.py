@@ -1,24 +1,8 @@
 from __future__ import annotations
 
-import os
-import sys
-from pathlib import Path
+from fastapi.testclient import TestClient
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-TEST_DB = ROOT / "data" / "test_hlra.db"
-if TEST_DB.exists():
-    TEST_DB.unlink()
-os.environ.setdefault("HLRA_DATABASE_URL", f"sqlite+aiosqlite:///{TEST_DB}")
-os.environ.setdefault("HLRA_SECRET_KEY", "test-secret-key")
-os.environ.setdefault("HLRA_ADMIN_USERNAME", "admin")
-os.environ.setdefault("HLRA_ADMIN_PASSWORD", "admin")
-
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app.main import app  # noqa: E402
+from app.main import app
 
 
 def test_settings_read_hlra_prefixed_env(monkeypatch):
@@ -55,9 +39,6 @@ def test_login_and_create_connection():
         )
         assert response.status_code == 303
         assert "hlra_session" in client.cookies
-
-        for item in client.get("/api/connections").json()["items"]:
-            client.post(f"/api/connections/{item['id']}/delete")
 
         response = client.post(
             "/api/connections",

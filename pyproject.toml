@@ -8,7 +8,7 @@ license = { text = "MIT" }
 authors = [{ name = "HLRA Contributors" }]
 dependencies = [
   "fastapi>=0.115.0",
-  "uvicorn[standard]>=0.30.0",
+  "uvicorn>=0.30.0",
   "sqlalchemy[asyncio]>=2.0.32",
   "aiosqlite>=0.20.0",
   "jinja2>=3.1.4",

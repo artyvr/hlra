@@ -43,7 +43,28 @@ docker compose -f docker-compose.local.yml up -d --build
 
 Образ включает `freerdp3-x11`, `xvfb`, `x11vnc` — отдельные контейнеры и сервисы не нужны.
 
-### Локальный запуск (без Docker)
+### Установка без Docker (скрипт)
+
+Для Linux есть установочный скрипт: создаёт `.venv`, устанавливает зависимости, готовит `.env`/`data`
+и (опционально) ставит системные пакеты для RDP.
+
+```bash
+./scripts/install.sh                 # установка в текущем каталоге
+./scripts/install.sh --dev           # + зависимости для разработки
+sudo ./scripts/install.sh --with-systemd  # + systemd-сервис hlra.service
+```
+
+После установки:
+
+```bash
+set -a; source .env; set +a
+.venv/bin/python -m uvicorn app.main:app --host "${HLRA_HOST:-0.0.0.0}" --port "${HLRA_PORT:-8000}"
+```
+
+Полезные опции: `--no-rdp-deps` (не ставить системные пакеты для RDP), `--dir PATH`, `--port PORT`,
+`--service-user USER`.
+
+### Локальный запуск (без Docker, вручную)
 
 Требования: Python 3.11+, `uv` (или `pip`), и системные пакеты `freerdp3-x11`, `xvfb`, `x11vnc`
 (имена могут отличаться в вашем дистрибутиве).

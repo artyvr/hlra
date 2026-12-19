@@ -8,17 +8,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /build
 
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+# No pip/setuptools needed inside the venv: uv installs packages directly.
+RUN python -m venv --without-pip /opt/venv
 
 # Copy dependency metadata and the lockfile for reproducible, cache-friendly installs.
 COPY pyproject.toml uv.lock ./
 
-# Install exactly the locked runtime dependencies (the app is copied in the runtime stage).
+# Export locked runtime deps with uv (kept out of the runtime venv), then install
+# them into /opt/venv. This avoids shipping uv and its dependencies in the final image.
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    pip install --disable-pip-version-check uv \
     && uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/requirements.txt \
-    && pip install -r /tmp/requirements.txt
+    && uv pip install --python /opt/venv --no-compile -r /tmp/requirements.txt
 
 # --- runtime: minimal image with only what's needed to run ---
 FROM python:3.12-slim AS runtime

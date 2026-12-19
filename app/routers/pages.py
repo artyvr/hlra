@@ -103,5 +103,31 @@ async def connect_page(conn_id: int, request: Request, user: OptionalUser, db: D
             "conn": conn,
             "rdp_available": RdpSession.backend_available(),
             "rdp_quality_default": DEFAULT_RDP_QUALITY,
+            "embed": request.query_params.get("embed") == "1",
+        },
+    )
+
+
+@router.get("/workspace")
+async def workspace_page(request: Request, user: OptionalUser, db: DbSession):
+    if not user:
+        return RedirectResponse(url="/login", status_code=303)
+
+    conns = await list_for_user(db, user.id)
+    open_id_raw = request.query_params.get("open")
+    open_id: int | None = None
+    if open_id_raw:
+        try:
+            open_id = int(open_id_raw)
+        except ValueError:
+            open_id = None
+    return templates.TemplateResponse(
+        request,
+        "workspace.html",
+        {
+            "request": request,
+            "user": user,
+            "connections": conns,
+            "open_id": open_id,
         },
     )

@@ -12,6 +12,7 @@
     </div>
   </div>
   <div class="topbar-right">
+    <a class="btn btn-ghost btn-sm" href="/workspace">Рабочая область</a>
     {% if user.is_admin %}
     <a class="btn btn-ghost btn-sm" href="/users">Пользователи</a>
     {% endif %}
@@ -64,7 +65,7 @@
   {% else %}
   <div class="conn-grid" id="conn-grid">
     {% for c in connections %}
-    <article class="conn-card" data-id="{{ c.id }}">
+    <article class="conn-card" data-id="{{ c.id }}" title="{{ c.name }} — {{ c.protocol|upper }} {{ c.username }}{% if c.username %}@{% endif %}{{ c.host }}:{{ c.port }}{% if c.notes %} — {{ c.notes }}{% endif %}">
       <div class="conn-card-top">
         <div class="conn-proto proto-{{ c.protocol }}">
           <span class="proto-dot"></span>
@@ -74,7 +75,7 @@
           <button class="icon-btn" type="button" title="Редактировать" aria-label="Редактировать подключение {{ c.name }}" onclick='openEditModal({{ c.id }}, {{ c.name|tojson }}, {{ c.protocol|tojson }}, {{ c.host|tojson }}, {{ c.port }}, {{ c.username|tojson }}, {{ c.notes|tojson }}, {{ (c.password_enc|length > 0)|tojson }})'>
             <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 20h4l10.2-10.2a1 1 0 0 0 0-1.4l-2.6-2.6a1 1 0 0 0-1.4 0L4 16v4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           </button>
-          <form method="post" action="/api/connections/{{ c.id }}/delete" class="inline-form" onsubmit="return confirm({{ ('Удалить подключение «' ~ c.name ~ '»?')|tojson }})">
+          <form method="post" action="/api/connections/{{ c.id }}/delete" class="inline-form" data-confirm-delete data-conn-name="{{ c.name|e }}">
             <button class="icon-btn icon-btn-danger" type="submit" title="Удалить" aria-label="Удалить подключение {{ c.name }}">
               <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 7h12l-1 13H7L6 7Zm3-3h6l1 3H8l1-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
             </button>
@@ -86,7 +87,7 @@
       {% if c.notes %}<p class="conn-notes">{{ c.notes }}</p>{% endif %}
       <div class="conn-card-bottom">
         <span class="conn-meta">{{ c.updated_at.strftime('%d.%m.%Y %H:%M') if c.updated_at else '' }}</span>
-        <a class="btn btn-primary btn-sm" href="/connect/{{ c.id }}">
+        <a class="btn btn-primary btn-sm" href="/workspace?open={{ c.id }}">
           Подключиться
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </a>

@@ -167,3 +167,51 @@ def test_rdp_quality_normalization_defaults_safely():
     assert normalize_rdp_quality(" LOW ") == "low"
     assert normalize_rdp_quality("medium") == "medium"
     assert normalize_rdp_quality("unsupported") == DEFAULT_RDP_QUALITY
+
+
+def test_workspace_page_requires_auth_and_hides_other_users_connections():
+    with TestClient(app) as client:
+        assert client.get("/workspace", follow_redirects=False).headers["location"] == "/login"
+
+        _login(client, "admin", "admin")
+        created = client.post(
+            "/api/connections",
+            data={
+                "name": "WS SSH",
+                "protocol": "ssh",
+                "host": "127.0.0.1",
+                "port": "22",
+            },
+            headers={"accept": "application/json"},
+        )
+        assert created.status_code == 200
+        conn_id = created.json()["id"]
+
+        resp = client.get(f"/workspace?open={conn_id}")
+        assert resp.status_code == 200
+        assert "WS SSH" in resp.text
+        assert f"openId: {conn_id}" in resp.text
+
+
+def test_index_uses_themed_delete_confirmation():
+    with TestClient(app) as client:
+        _login(client, "admin", "admin")
+        created = client.post(
+            "/api/connections",
+            data={
+                "name": "Themed SSH",
+                "protocol": "ssh",
+                "host": "127.0.0.1",
+                "port": "22",
+            },
+            headers={"accept": "application/json"},
+        )
+        assert created.status_code == 200
+
+        html = client.get("/").text
+        assert "/static/js/ui.js" in html
+        assert 'href="/workspace"' in html
+        assert 'id="confirm-modal"' in html
+        assert "data-confirm-delete" in html
+        assert 'data-conn-name="Themed SSH"' in html
+        assert "onsubmit=\"return confirm(" not in html

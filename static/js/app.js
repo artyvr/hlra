@@ -1,8 +1,8 @@
 /* HLRA dashboard interactions */
 (function () {
+  const ui = window.HLRA && window.HLRA.ui;
   const modal = document.getElementById('conn-modal');
   const form = document.getElementById('conn-form');
-  if (!modal || !form) return;
 
   const title = document.getElementById('conn-modal-title');
   const eyebrow = document.getElementById('conn-modal-eyebrow');
@@ -24,6 +24,7 @@
   }
 
   window.syncDefaultPort = function () {
+    if (!fields.protocol || !fields.port) return;
     const proto = fields.protocol.value;
     if (!fields.port.dataset.touched) {
       fields.port.value = defaultPort(proto);
@@ -32,53 +33,27 @@
     }
   };
 
-  fields.port.addEventListener('input', function () {
-    fields.port.dataset.touched = '1';
-  });
+  if (fields.port) {
+    fields.port.addEventListener('input', function () {
+      fields.port.dataset.touched = '1';
+    });
+  }
 
   function openModal() {
-    modal._returnFocus = document.activeElement;
-    modal.classList.add('is-open');
-    modal.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-    setTimeout(() => fields.name.focus(), 50);
+    if (ui && modal) ui.openModal(modal, fields.name);
   }
 
   window.closeConnModal = function () {
-    modal.classList.remove('is-open');
-    modal.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = '';
-    if (modal._returnFocus && typeof modal._returnFocus.focus === 'function') {
-      modal._returnFocus.focus();
-    }
-    modal._returnFocus = null;
+    if (ui && modal) ui.closeModal(modal);
   };
 
-  function trapFocus(e) {
-    if (e.key !== 'Tab') return;
-    const focusable = Array.from(
-      modal.querySelectorAll(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), ' +
-          'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )
-    ).filter(el => el.offsetParent !== null);
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
-
   window.openConnModal = function () {
+    if (!form) return;
     form.action = '/api/connections';
     form.reset();
     fields.port.dataset.touched = '';
     fields.protocol.value = 'ssh';
+    fields.protocol.dispatchEvent(new Event('change', { bubbles: true }));
     fields.port.value = defaultPort('ssh');
     title.textContent = 'Добавить подключение';
     eyebrow.textContent = 'Новое подключение';
@@ -89,9 +64,11 @@
   };
 
   window.openEditModal = function (id, name, protocol, host, port, username, notes, hasPassword) {
+    if (!form) return;
     form.action = '/api/connections/' + id;
     fields.name.value = name || '';
     fields.protocol.value = protocol || 'ssh';
+    fields.protocol.dispatchEvent(new Event('change', { bubbles: true }));
     fields.host.value = host || '';
     fields.port.value = port || defaultPort(protocol || 'ssh');
     fields.port.dataset.touched = '1';
@@ -109,9 +86,24 @@
   const newBtn = document.getElementById('btn-new-conn');
   if (newBtn) newBtn.addEventListener('click', window.openConnModal);
 
-  document.addEventListener('keydown', function (e) {
-    if (!modal.classList.contains('is-open')) return;
-    trapFocus(e);
-    if (e.key === 'Escape') window.closeConnModal();
+  // Themed delete confirmation. The form still submits normally when confirmed.
+  document.querySelectorAll('form[data-confirm-delete]').forEach(function (formToConfirm) {
+    formToConfirm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const name = formToConfirm.dataset.connName || 'это подключение';
+      const confirmFn =
+        window.hlraConfirm ||
+        function (options) {
+          return Promise.resolve(window.confirm(options.message));
+        };
+      confirmFn({
+        title: 'Удалить подключение?',
+        message: 'Подключение «' + name + '» будет удалено. Это действие нельзя отменить.',
+        confirmLabel: 'Удалить',
+        danger: true,
+      }).then(function (confirmed) {
+        if (confirmed) formToConfirm.submit();
+      });
+    });
   });
 })();

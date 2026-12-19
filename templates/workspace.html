@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Рабочая область — HLRA{% endblock %}
+{% block body %}
+<header class="topbar workspace-topbar">
+  <div class="topbar-left">
+    <a class="icon-btn" href="/" title="К списку подключений">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M15 19l-7-7 7-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <div class="brand-mark brand-mark-sm" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 20h8M9 16v4m6-4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </div>
+    <div>
+      <div class="topbar-title">Рабочая область</div>
+      <div class="topbar-sub">Несколько сессий одновременно</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="workspace-add">
+      <select id="workspace-conn-select" class="input input-sm workspace-select" aria-label="Выберите подключение">
+        <option value="">Открыть подключение…</option>
+        {% for c in connections %}
+        <option value="{{ c.id }}" data-name="{{ c.name|e }}" data-protocol="{{ c.protocol }}" data-host="{{ c.host|e }}" data-port="{{ c.port }}">{{ c.protocol|upper }} — {{ c.name }} ({{ c.host }}:{{ c.port }})</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-primary btn-sm" type="button" id="workspace-open-btn">Открыть</button>
+    </div>
+    <div class="user-chip">
+      <span class="user-avatar">{{ user.username[:1] | upper }}</span>
+      <span class="user-name">{{ user.username }}</span>
+    </div>
+  </div>
+</header>
+
+<main class="workspace-page">
+  <div class="workspace-tabs" id="workspace-tabs" role="tablist" aria-label="Открытые сессии">
+    <div class="workspace-tabs-empty" id="workspace-tabs-empty">Нет открытых сессий. Выберите подключение сверху.</div>
+  </div>
+  <div class="workspace-panels" id="workspace-panels">
+    <div class="workspace-empty" id="workspace-empty">
+      <div class="empty-icon">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v6a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 13.5v-6Z" stroke="currentColor" stroke-width="1.5"/><path d="M8 19h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </div>
+      <h2>Рабочая область пуста</h2>
+      <p>Откройте одно или несколько подключений и переключайтесь между ними без разрыва сессий.</p>
+    </div>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+  window.HLRA_WORKSPACE = {
+    openId: {{ open_id|tojson }},
+    connections: [
+      {% for c in connections %}
+      { id: {{ c.id }}, name: {{ c.name|tojson }}, protocol: {{ c.protocol|tojson }}, host: {{ c.host|tojson }}, port: {{ c.port }} }{% if not loop.last %},{% endif %}
+      {% endfor %}
+    ]
+  };
+</script>
+<script src="/static/js/workspace.js"></script>
+{% endblock %}

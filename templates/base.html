@@ -9,12 +9,30 @@
   <link rel="stylesheet" href="/static/css/app.css" />
   {% block head %}{% endblock %}
 </head>
-<body>
+<body{% if embed %} class="embed-session"{% endif %}>
   <div class="bg-orb orb-a"></div>
   <div class="bg-orb orb-b"></div>
   <div class="app-shell">
     {% block body %}{% endblock %}
   </div>
+
+  <!-- Shared themed confirmation dialog (used by delete actions). -->
+  <div class="modal" id="confirm-modal" aria-hidden="true">
+    <div class="modal-backdrop" data-confirm-cancel></div>
+    <div class="modal-panel modal-panel-sm modal-panel-danger" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
+      <div class="modal-icon modal-icon-danger" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 4h.01M10.3 3.9 2.5 17.5a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h2 class="modal-title modal-title-sm" id="confirm-modal-title">Подтвердите действие</h2>
+      <p class="modal-message" id="confirm-modal-message"></p>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-confirm-cancel>Отмена</button>
+        <button class="btn btn-danger" type="button" data-confirm-ok>Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/ui.js"></script>
   <script src="/static/js/app.js"></script>
   {% block scripts %}{% endblock %}
 </body>

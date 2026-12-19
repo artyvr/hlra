@@ -1,5 +1,6 @@
 /* HLRA user management interactions */
 (function () {
+  const ui = window.HLRA && window.HLRA.ui;
   const userModal = document.getElementById('user-modal');
   const userForm = document.getElementById('user-form');
   const resetModal = document.getElementById('reset-modal');
@@ -14,45 +15,12 @@
   const resetLabel = document.getElementById('reset-user-label');
   const defaults = { ssh: 22, rdp: 3389, vnc: 5900 };
 
-  function anyModalOpen() {
-    return userModal.classList.contains('is-open') || resetModal.classList.contains('is-open');
-  }
-
-  function openModal(modal) {
-    modal._returnFocus = document.activeElement;
-    modal.classList.add('is-open');
-    modal.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
+  function openModal(modal, focusTarget) {
+    if (ui) ui.openModal(modal, focusTarget);
   }
 
   function closeModal(modal) {
-    modal.classList.remove('is-open');
-    modal.setAttribute('aria-hidden', 'true');
-    if (!anyModalOpen()) document.body.style.overflow = '';
-    if (modal._returnFocus && typeof modal._returnFocus.focus === 'function') {
-      modal._returnFocus.focus();
-    }
-    modal._returnFocus = null;
-  }
-
-  function trapFocus(e, modal) {
-    if (e.key !== 'Tab') return;
-    const focusable = Array.from(
-      modal.querySelectorAll(
-        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), ' +
-          'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )
-    ).filter(el => el.offsetParent !== null);
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (ui) ui.closeModal(modal);
   }
 
   function connectionRow(index) {
@@ -102,6 +70,7 @@
   window.addUserConnection = function () {
     list.insertAdjacentHTML('beforeend', connectionRow(list.children.length));
     reindexConnections();
+    if (ui) ui.enhanceSelects(list);
   };
 
   window.removeUserConnection = function (index) {
@@ -112,8 +81,7 @@
     userForm.reset();
     list.innerHTML = '';
     connectionsInput.value = '[]';
-    openModal(userModal);
-    setTimeout(() => username.focus(), 50);
+    openModal(userModal, username);
   };
 
   window.closeUserModal = function () {
@@ -125,8 +93,7 @@
     resetForm.reset();
     resetUserId.value = String(id);
     resetLabel.textContent = `Новый пароль для пользователя ${name}`;
-    openModal(resetModal);
-    setTimeout(() => resetPassword.focus(), 50);
+    openModal(resetModal, resetPassword);
   };
 
   window.closeResetModal = function () {
@@ -160,16 +127,5 @@
     const row = e.target.closest('.user-conn-item');
     const port = row && row.querySelector('[data-c-port]');
     if (port && !port.dataset.touched) port.value = defaults[e.target.value] || 22;
-  });
-
-  document.addEventListener('keydown', function (e) {
-    if (userModal.classList.contains('is-open')) {
-      trapFocus(e, userModal);
-      if (e.key === 'Escape') closeModal(userModal);
-    }
-    if (resetModal.classList.contains('is-open')) {
-      trapFocus(e, resetModal);
-      if (e.key === 'Escape') closeModal(resetModal);
-    }
   });
 })();

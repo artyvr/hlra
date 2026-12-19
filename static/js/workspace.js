@@ -49,8 +49,14 @@
     return String(proto || '').toUpperCase();
   }
 
-  function protoClass(proto) {
-    return 'session-badge-' + String(proto || 'ssh').toLowerCase();
+  function notifyFrame(tabId) {
+    const panel = panelsEl.querySelector('[data-panel-id="' + CSS.escape(tabId) + '"]');
+    const iframe = panel ? panel.querySelector('iframe') : null;
+    if (!iframe || !iframe.contentWindow) return iframe;
+    try {
+      iframe.contentWindow.postMessage({ type: 'hlra:activate' }, window.location.origin);
+    } catch (_) { /* ignore */ }
+    return iframe;
   }
 
   function updateEmptyState() {
@@ -128,6 +134,12 @@
         iframe.title = tab.name;
         iframe.loading = 'eager';
         iframe.allow = 'clipboard-read; clipboard-write; fullscreen';
+        iframe.addEventListener('load', function () {
+          if (tab.id === activeId) {
+            try { iframe.focus(); } catch (_) { /* ignore */ }
+            notifyFrame(tab.id);
+          }
+        });
         panel.appendChild(iframe);
         panelsEl.appendChild(panel);
       }
@@ -149,9 +161,9 @@
     if (!tabs.find((t) => t.id === tabId)) return;
     activeId = tabId;
     sync();
-    // Focus the iframe so keyboard goes to the session.
-    const panel = panelsEl.querySelector('[data-panel-id="' + CSS.escape(tabId) + '"]');
-    const iframe = panel ? panel.querySelector('iframe') : null;
+    // Focus the iframe and ask it to repaint (noVNC can keep a stale frame
+    // after the panel was hidden with display:none).
+    const iframe = notifyFrame(tabId);
     if (iframe) {
       try { iframe.focus(); } catch (_) { /* ignore */ }
     }
@@ -173,9 +185,10 @@
     sync();
     // Focus iframe after it mounts.
     requestAnimationFrame(() => {
-      const panel = panelsEl.querySelector('[data-panel-id="' + CSS.escape(tab.id) + '"]');
-      const iframe = panel ? panel.querySelector('iframe') : null;
-      if (iframe) iframe.addEventListener('load', () => { try { iframe.focus(); } catch (_) {} }, { once: true });
+      const iframe = notifyFrame(tab.id);
+      if (iframe) {
+        try { iframe.focus(); } catch (_) { /* ignore */ }
+      }
     });
   }
 

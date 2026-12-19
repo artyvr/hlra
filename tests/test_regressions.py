@@ -193,6 +193,19 @@ def test_workspace_page_requires_auth_and_hides_other_users_connections():
         assert f"openId: {conn_id}" in resp.text
 
 
+def test_vnc_page_includes_canvas_refresh_handler():
+    with TestClient(app) as client:
+        _login(client, "admin", "admin")
+        created = client.post(
+            "/api/connections",
+            data={"name": "VNC Refresh", "protocol": "vnc", "host": "127.0.0.1", "port": "5900"},
+            headers={"accept": "application/json"},
+        )
+        assert created.status_code == 200
+        html = client.get(f"/connect/{created.json()['id']}").text
+        assert "/static/js/rfb-refresh.js" in html
+
+
 def test_index_uses_themed_delete_confirmation():
     with TestClient(app) as client:
         _login(client, "admin", "admin")

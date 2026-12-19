@@ -86,6 +86,46 @@
   const newBtn = document.getElementById('btn-new-conn');
   if (newBtn) newBtn.addEventListener('click', window.openConnModal);
 
+  // Search/filter connections on the dashboard.
+  const searchInput = document.getElementById('conn-search');
+  const grid = document.getElementById('conn-grid');
+  if (searchInput && grid) {
+    const cards = Array.from(grid.querySelectorAll('.conn-card[data-id]'));
+    const empty = document.createElement('div');
+    empty.className = 'conn-search-empty';
+    empty.hidden = true;
+    empty.innerHTML = '<h3>Ничего не найдено</h3><p>Попробуйте изменить запрос.</p>';
+    grid.insertAdjacentElement('afterend', empty);
+
+    function normalize(value) {
+      return String(value || '')
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .trim();
+    }
+
+    function applyFilter() {
+      const query = normalize(searchInput.value);
+      const terms = query ? query.split(/\s+/).filter(Boolean) : [];
+      let visible = 0;
+      cards.forEach(function (card) {
+        const haystack = normalize(
+          [card.dataset.name, card.dataset.protocol, card.dataset.host, card.dataset.username, card.dataset.notes].join(' ')
+        );
+        const match = terms.every(function (term) { return haystack.indexOf(term) !== -1; });
+        card.hidden = !match;
+        card.style.display = match ? '' : 'none';
+        if (match) visible += 1;
+      });
+      empty.hidden = visible !== 0;
+      grid.style.display = visible === 0 ? 'none' : '';
+    }
+
+    searchInput.addEventListener('input', applyFilter);
+    searchInput.addEventListener('search', applyFilter);
+    applyFilter();
+  }
+
   // Themed delete confirmation. The form still submits normally when confirmed.
   document.querySelectorAll('form[data-confirm-delete]').forEach(function (formToConfirm) {
     formToConfirm.addEventListener('submit', function (event) {

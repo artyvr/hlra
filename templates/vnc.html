@@ -44,6 +44,7 @@
 </main>
 {% endblock %}
 {% block scripts %}
+<script src="/static/js/rfb-refresh.js"></script>
 <script type="module">
   import RFB from '/static/vendor/novnc/core/rfb.js';
 
@@ -87,6 +88,8 @@
   rfb.addEventListener('credentialsrequired', () => {
     if (password) rfb.sendCredentials({ password });
   });
+
+  window.HLRA.watchRfb(() => rfb, RFB.messages);
 
   document.getElementById('btn-ctrlaltdel').addEventListener('click', () => {
     if (rfb) rfb.sendCtrlAltDel();

@@ -3,15 +3,16 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
+from app.config import settings
 from app.deps import AdminUser, DbSession
 from app.http_utils import wants_json
 from app.models import Connection, User
 from app.schemas import PasswordChange, UserCreate
-from app.security import hash_password
+from app.security import create_session_token, hash_password, password_session_marker
 from app.services.connection_service import build_connection, parse_connections_json
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -117,6 +118,29 @@ async def reset_password(
 
     target.password_hash = hash_password(change.password)
     await db.commit()
-    if wants_json(request):
-        return {"ok": True}
-    return RedirectResponse(url="/users?reset=1", status_code=status.HTTP_303_SEE_OTHER)
+
+    response = (
+        JSONResponse({"ok": True})
+        if wants_json(request)
+        else RedirectResponse(url="/users?reset=1", status_code=status.HTTP_303_SEE_OTHER)
+    )
+
+    # Resetting own password invalidates the current session marker; reissue cookie.
+    if target.id == admin.id:
+        token = create_session_token(
+            {
+                "uid": admin.id,
+                "u": admin.username,
+                "pm": password_session_marker(target.password_hash),
+            }
+        )
+        response.set_cookie(
+            settings.session_cookie_name,
+            token,
+            max_age=settings.session_max_age,
+            httponly=True,
+            samesite="lax",
+            secure=settings.secure_cookies,
+            path="/",
+        )
+    return response

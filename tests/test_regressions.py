@@ -106,6 +106,28 @@ def test_connections_are_isolated_between_users():
         assert client.get(f"/connect/{bob_conn}", follow_redirects=False).headers["location"] == "/"
 
 
+def test_admin_can_reset_own_password_without_losing_session():
+    with TestClient(app) as client:
+        _login(client, "admin", "admin")
+        me = client.get("/api/users").json()["items"]
+        admin_id = next(user["id"] for user in me if user["username"] == "admin")
+
+        response = client.post(
+            f"/api/users/{admin_id}/reset-password",
+            data={"password": "admin2"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == "/users?reset=1"
+        assert "hlra_session=" in response.headers.get("set-cookie", "")
+
+        users_page = client.get("/users", follow_redirects=False)
+        assert users_page.status_code == 200
+
+        client.post("/logout")
+        _login(client, "admin", "admin2")
+
+
 def test_html_form_errors_redirect_with_readable_codes():
     with TestClient(app) as client:
         _login(client, "admin", "admin")

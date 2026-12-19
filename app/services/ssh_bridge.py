@@ -44,7 +44,9 @@ class SSHBridge:
             auth_timeout=15,
         )
         channel = client.invoke_shell(term="xterm-256color", width=self.cols, height=self.rows)
-        channel.settimeout(0.0)
+        # Use a short timeout so recv() wakes periodically and the bridge can
+        # notice channel close; a 0.0 timeout would make recv() fail immediately.
+        channel.settimeout(1.0)
         self._client = client
         self._channel = channel
         return channel
@@ -72,6 +74,11 @@ class SSHBridge:
             while True:
                 try:
                     data = await loop.run_in_executor(None, channel.recv, 4096)
+                except TimeoutError:
+                    # No data available right now; keep polling until the channel closes.
+                    if channel.closed or channel.exit_status_ready():
+                        break
+                    continue
                 except Exception:
                     break
                 if not data:
